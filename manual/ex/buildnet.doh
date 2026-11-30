@@ -7,7 +7,7 @@ program nwbuild
 	quietly levelsof receiver, local(b) clean
 	local present : list a | b
 	local miss : list global(allact) - present
-	nwset sender receiver, directed eventtime(t) name(`name')
+	nwset sender receiver, directed eventtime(t) name(`name') dropvars
 	if "`miss'" != "" {
 		local miss : subinstr local miss " " ",", all
 		nwaddnodes `name', nodenames(`miss')
