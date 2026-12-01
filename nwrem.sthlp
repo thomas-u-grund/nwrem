@@ -1,7 +1,8 @@
 {smcl}
-{* *! version 1.7.2  23nov2026 author: Thomas Grund}{...}
+{* *! version 1.7.3  01dec2026 author: Thomas Grund}{...}
 {marker topic}
 {helpb nwtopical##analysis_dynamicmodels:[NW-2.6.8] Dynamic & Event-Based Models}
+
 
 {title:Title}
 
@@ -146,8 +147,8 @@ Unlike {help nwergm} (static structure) and {help nwsaom} (discrete panel-wave e
 step. It requires {it:netname} to already be declared as an {bf:event}-type temporal network via
 {help nwset}'s {opt eventtime(varname)} option:
 
-	{cmd:. nwset sender receiver, eventtime(t) name(mynet)}
-	{cmd:. nwrem mynet, nodsnd nidrec}
+	{cmd:nwset} {it:sender receiver}{cmd:, eventtime(}{it:t}{cmd:) name(}{it:netname}{cmd:)}
+	{cmd:nwrem} {it:netname}{cmd:, nodsnd nidrec}
 
 {pstd}
 {bf:Direction.} {cmd:nwrem} accepts a directed and an undirected declaration alike, and no option
@@ -267,9 +268,9 @@ one row. Without {bf:_nwnode} the dataset must have exactly one row per actor, i
 own actor order. A missing covariate value is refused (error 416). Use {help nwload}'s {opt xvars}
 option first to load the per-node dataset:
 
-	{cmd:. nwload mynet, xvars}
-	{cmd:. gen seniority = ...}
-	{cmd:. nwrem mynet, nodsnd covsnd(seniority)}
+	{cmd:nwload} {it:netname}{cmd:, xvars}
+	{cmd:generate seniority =} {it:...}
+	{cmd:nwrem} {it:netname}{cmd:, nodsnd covsnd(seniority)}
 
 {pstd}
 The coefficient of a covariate effect is named after the effect and the variable ({bf:covsnd_}{it:varname});
@@ -283,8 +284,8 @@ pairwise covariate as its own network first, then reference it by name - {bf:nws
 {opt edgelist} option is required here ({cmd:nwset} otherwise reads three bare variables as a
 wide affiliation matrix, not an edgelist):
 
-	{cmd:. nwset i j value, name(seatdist) edgelist}
-	{cmd:. nwrem mynet, nodsnd covevent(seatdist)}
+	{cmd:nwset} {it:i j value}{cmd:, name(seatdist) edgelist}
+	{cmd:nwrem} {it:netname}{cmd:, nodsnd covevent(seatdist)}
 
 {pstd}
 {cmd:covevent(seatdist)} must have the same actors as {cmd:mynet}; its tie value for the ordered
@@ -352,21 +353,22 @@ There is no slower fallback. If the plugin file of your platform is not installe
 and says which file is missing; if the installed plugin is older than the {cmd:.ado} files (or cannot be loaded), it stops
 with return code 3495. Reinstall the package with {bf:net install nwrem, replace} (and restart Stata) in both cases.
 
-{pstd}
-If the Mata library of nwrem (lnwrem.mlib) does not load in your Stata (for example r(3499) because it was built by a newer Stata than yours), build it with your own Stata:
-{cmd:nwinstall, buildmata(nwrem)} fetches the Mata source, compiles it and installs the library; restart Stata afterwards.
-The build clears the data and the Mata objects in memory. See {help nwinstall##buildmata:nwinstall}.
+
+{marker estat}{...}
+{title:Postestimation: diagnostics and graphs}
 
 {pstd}
-The C source of the plugin comes with the package: {cmd:net get nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/main)}
-copies it into the current directory, together with a file that explains how to build the plugin; it is also in the folder
-{cmd:native/} of the repository at {browse "https://github.com/thomas-u-grund/nwrem"}. {cmd:net install} installs the compiled plugins only.
+{cmd:estat rank}, {cmd:estat actors} and {cmd:estat time} check the fit of the model: the rank of every observed
+event among all dyads of its risk set by the fitted linear predictor (with the share of top-{it:k} hits), observed versus
+expected events by sender and receiver, and observed versus expected counts over time, each with a graph. They are
+extensions of {cmd:nwrem}; {it:relevent} has no such methods. The graphs are drawn by default ({opt noplot} gives the table only) and take {opt name()}, {opt saving()}, {opt export()} and all {cmd:twoway} options. See {help nwrem_estat}.
 
 
 {title:Examples}
 
 {pstd}Fit a relational event model on a small event log:{p_end}
 
+	{cmd:. nwclear}
 	{cmd:. clear}
 	{cmd:. input sender receiver t}
 	{cmd:. 1 2 1}
@@ -424,8 +426,10 @@ observation at time 12:{p_end}
 
 	{cmd:. nwrem chat, nodsnd nidrec interval endtime(12) condition(5)}
 
-{pstd}Allow only some pairs to be events, here the pairs given by the ties of a network {cmd:allowed}; {opt entry()} and {opt exit()} name per-actor variables with the times at which an actor joins and leaves:{p_end}
+{pstd}Allow only some pairs to be events, here the pairs given by the ties of a network {cmd:allowed} (in this small example, every pair of different actors); {opt entry()} and {opt exit()} name per-actor variables with the times at which an actor joins and leaves:{p_end}
 
+	{cmd:. mata: M = J(3, 3, 1) - I(3)}
+	{cmd:. nwset, mat(M) directed name(allowed) labs(n1,n2,n3)}
 	{cmd:. nwrem chat, nodsnd riskset(allowed)}
 
 {pstd}A posterior mode with a normal prior of scale 2 around 0:{p_end}
@@ -469,16 +473,35 @@ regardless of how often (contrast with {cmd:frpsndsnd} above, which is about fre
 {synopt:{bf:e(V)}}variance-covariance matrix (observed information){p_end}
 
 
-{marker estat}{...}
-{title:Postestimation: diagnostics and graphs}
+{marker plugin}{...}
+{title:Compiled plugin and Mata library}
 
 {pstd}
-{cmd:estat rank}, {cmd:estat actors} and {cmd:estat time} check the fit of the model: the rank of every observed
-event among all dyads of its risk set by the fitted linear predictor (with the share of top-{it:k} hits), observed versus
-expected events by sender and receiver, and observed versus expected counts over time, each with a graph. They are
-extensions of {cmd:nwrem}; {it:relevent} has no such methods. The graphs are drawn by default ({opt noplot} gives the table only) and take {opt name()}, {opt saving()}, {opt export()} and all {cmd:twoway} options. See {help nwrem_estat}.
+{cmd:net install} installs the compiled plugins (macOS, Linux and Windows) and the compiled Mata library of {cmd:nwrem}.
+
+{pstd}
+{bf:Plugin.} If the plugin of your platform is missing, older than the {cmd:.ado} files or does not work on your computer, compile it there with
+{cmd:nwinstall, buildplugin(nwrem)}. It fetches the C source, compiles it with the C compiler of your computer (macOS, Linux and Windows) and installs the
+plugin. Restart Stata afterwards. {help nwinstall##buildplugin:nwinstall} says which compiler is needed. The C source also comes with
+{cmd:net get nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/main)}, which copies it into the current directory, and is in the folder
+{cmd:native/} of the repository at {browse "https://github.com/thomas-u-grund/nwrem"}.
+
+{pstd}
+{bf:Mata library.} If the Mata library of {cmd:nwrem} (lnwrem.mlib) does not load in your Stata, for example with r(3499) because a newer Stata built it,
+build it with your own Stata: {cmd:nwinstall, buildmata(nwrem)}. Restart Stata afterwards. The library is compiled against the core library, so if the core
+library does not load either, use {cmd:nwinstall, buildmata(all)}. The build clears the data and the Mata objects in memory. See {help nwinstall##buildmata:nwinstall}.
 
 
+{marker manual}{...}
+{title:Manual}
+
+{pstd}
+A user manual (PDF in the {cmd:manual} folder of the package source) is archived at Zenodo, {browse "https://doi.org/10.5281/zenodo.24398012":doi:10.5281/zenodo.24398012}, all versions. Please cite it by that address and report the package version printed by {cmd:nwrem version}.
+{p_end}
+
+
+{marker version}{...}
+{marker provenance}{...}
 {title:Version}
 
 {p 8 17 2}
@@ -493,11 +516,11 @@ the R package it was compared with in {cmd:r(reference)}, and the license in {cm
 {p_end}
 
 
-{title:Manual}
+{title:Author}
 
 {pstd}
-A user manual (PDF in the {cmd:manual} folder of the package source) is archived at Zenodo, {browse "https://doi.org/10.5281/zenodo.24398012":doi:10.5281/zenodo.24398012}, all versions. Please cite it by that address and report the package version printed by {cmd:nwrem version}.
-{p_end}
+Thomas U. Grund, RWTH Aachen University{break}
+{browse "https://github.com/thomas-u-grund/nwrem"}
 
 
 {title:Also see}
@@ -505,4 +528,4 @@ A user manual (PDF in the {cmd:manual} folder of the package source) is archived
 {p 4 14 2}Help: {help nwrem_estat}, {help nwset}, {help nwattime}, {help nwergm}, {help nwsaom}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.7.2, 23 November 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.7.3, 1 December 2026}{p_end}{* nwversion}

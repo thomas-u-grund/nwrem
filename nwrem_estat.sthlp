@@ -1,6 +1,7 @@
 {smcl}
-{* *! version 1.7.2  23nov2026 author: Thomas Grund}{...}
+{* *! version 1.7.3  01dec2026 author: Thomas Grund}{...}
 {helpb nwtopical##analysis_dynamicmodels:[NW-2.6.8] Dynamic & Event-Based Models}
+
 
 {title:Title}
 
@@ -102,6 +103,21 @@ The graph needs the core package nwcommands, version 3.29.0 or later; with an ol
 
 {pstd}Fit a model to an event network and check its predictive accuracy:{p_end}
 
+	{cmd:. nwclear}
+	{cmd:. clear}
+	{cmd:. input sender receiver t}
+	{cmd:. 1 2 1}
+	{cmd:. 1 3 2}
+	{cmd:. 2 1 3}
+	{cmd:. 1 2 4}
+	{cmd:. 3 2 5}
+	{cmd:. 2 3 6}
+	{cmd:. 1 3 7}
+	{cmd:. 3 1 8}
+	{cmd:. 2 1 9}
+	{cmd:. 1 3 10}
+	{cmd:. end}
+	{cmd:. nwset sender receiver, eventtime(t) name(chat)}
 	{cmd:. nwrem chat, nodsnd nidrec frpsndsnd rsndsnd}
 	{cmd:. estat rank, topk(5)}
 	{cmd:. estat rank, plot(hist) bins(20)}
@@ -139,9 +155,15 @@ and the matrix {cmd:r(actors)} (one row per actor in the order of the network; c
 columns {cmd:events}, {cmd:time_from}, {cmd:time_to}, {cmd:observed}, {cmd:expected}).
 
 
+{title:Compiled plugin, manual and version}
+
+{pstd}
+See {help nwrem##plugin:compiled plugin and Mata library}, {help nwrem##manual:manual} and {help nwrem##version:version} in {help nwrem}.
+
+
 {title:Also see}
 
 {p 4 14 2}Help: {help nwrem}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.7.2, 23 November 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.7.3, 1 December 2026}{p_end}{* nwversion}
