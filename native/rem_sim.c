@@ -86,9 +86,15 @@ typedef int64_t nwint;
 #define NEFF 27
 #define NXMAX 32          /* extended effects (remstats-style statistics evaluated by the dense evaluator): numbers 28 .. 28+NXMAX-1 */
 #define XE0 28
+#define XUS 26            /* extended effect 26: user statistics; 27: interactions of two extended parameters */
+#define XINT 27
 #define XTV0 18           /* extended effects 18 .. 25: send, receive, same, difference, signed difference, average, minimum, maximum of a time-varying actor covariate */
 #define XH_MEM 48         /* header cells (0-based): memory mode (0 full, 1 window, 2 decay, 3 interval), its values */
 #define XH_NTV 52         /* number of time-varying actor covariates (blocks of (m+1) x n values after the event times) */
+#define XH_HASW 53        /* 1 = a block of m event weights follows the user statistics */
+#define XH_NUS 54         /* number of user statistics (blocks of (m+1) x n x n values after the time-varying covariates) */
+#define XH_NINT 55        /* number of interactions (pairs of extended parameters, after the event weights) */
+#define XH_SAMP 152       /* sampling of the risk set: number of non-events per event (0 = none), then the seed */
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
 #define XH_FLAG 56        /* NXMAX flags of the extended effects, then NXMAX scaling codes (0 none, 1 prop, 2 std), then NXMAX unique flags */
 
@@ -102,6 +108,9 @@ typedef struct {
 	int act[NEFF];
 	int hasmask, haswin, hasdrop;
 	int memmode, hast, ntv, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
+	int hasw, nus, nint, sampnum, nextb, *extq, *extc;
+	double sampseed;
+	const double *usx, *evw, *intab;   /* nus blocks of (m+1) x n x n; m event weights; 2 * nint ordinals of extended parameters */
 	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
 	double mv1, mv2;
 	const double *abst;               /* m absolute event times (extended effects) or NULL */
@@ -160,11 +169,11 @@ typedef struct {
 	nwint n, nadd, p1, p2;
 	int mode;
 	double v1, v2, tH, wsum;
-	double *H, *outd, *ind, *lastd, *lsend, *lrecv, *X;
+	double *H, *outd, *ind, *lastd, *lsend, *lrecv, *X, *X2;
 } Ext;
 
 static void ext_free(Ext *x) {
-	free(x->H); free(x->outd); free(x->ind); free(x->lastd); free(x->lsend); free(x->lrecv); free(x->X);
+	free(x->H); free(x->outd); free(x->ind); free(x->lastd); free(x->lsend); free(x->lrecv); free(x->X); free(x->X2);
 	memset(x, 0, sizeof(Ext));
 }
 
@@ -173,10 +182,10 @@ static int ext_init(Ext *x, const Spec *sp) {
 	size_t nn = (size_t)n * (size_t)n;
 	memset(x, 0, sizeof(Ext));
 	x->n = n; x->mode = sp->memmode; x->v1 = sp->mv1; x->v2 = sp->mv2;
-	x->H = (double *)calloc(nn, sizeof(double)); x->lastd = (double *)calloc(nn, sizeof(double)); x->X = (double *)calloc(nn, sizeof(double));
+	x->H = (double *)calloc(nn, sizeof(double)); x->lastd = (double *)calloc(nn, sizeof(double)); x->X = (double *)calloc(nn, sizeof(double)); x->X2 = (double *)calloc(nn, sizeof(double));
 	x->outd = (double *)calloc((size_t)n, sizeof(double)); x->ind = (double *)calloc((size_t)n, sizeof(double));
 	x->lsend = (double *)calloc((size_t)n, sizeof(double)); x->lrecv = (double *)calloc((size_t)n, sizeof(double));
-	if (!x->H || !x->lastd || !x->X || !x->outd || !x->ind || !x->lsend || !x->lrecv) { ext_free(x); return 909; }
+	if (!x->H || !x->lastd || !x->X || !x->X2 || !x->outd || !x->ind || !x->lsend || !x->lrecv) { ext_free(x); return 909; }
 	for (c = 0; c < (nwint)nn; c++) x->lastd[c] = -1e300;
 	for (c = 0; c < n; c++) { x->lsend[c] = -1e300; x->lrecv[c] = -1e300; }
 	return 0;
@@ -188,33 +197,34 @@ static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 	const double *T = sp->abst;
 	for (k = x->nadd; k < i; k++) {
 		nwint s = (nwint)sp->ev[3 * k] - 1, r = (nwint)sp->ev[3 * k + 1] - 1;
+		double wk = sp->evw ? sp->evw[k] : 1.0;
 		x->lastd[s * n + r] = T[k]; x->lsend[s] = T[k]; x->lrecv[r] = T[k];
-		if (x->mode == 0) x->H[s * n + r] += 1.0;
+		if (x->mode == 0) x->H[s * n + r] += wk;
 		else if (x->mode == 2) {
 			if (k > 0) {
 				double f = exp(-(T[k] - x->tH) * 0.6931471805599453 / x->v1);
 				for (c = 0; c < n * n; c++) x->H[c] *= f;
 			}
 			x->tH = T[k];
-			x->H[s * n + r] += 1.0;
+			x->H[s * n + r] += wk;
 		}
-		else if (x->mode == 1) x->H[s * n + r] += 1.0;
+		else if (x->mode == 1) x->H[s * n + r] += wk;
 	}
 	x->nadd = i > x->nadd ? i : x->nadd;
 	if (x->mode == 1) {
 		while (x->p2 < i && T[x->p2] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			x->H[s * n + r] -= 1.0; x->p2++;
+			x->H[s * n + r] -= (sp->evw ? sp->evw[x->p2] : 1.0); x->p2++;
 		}
 	}
 	else if (x->mode == 3) {
 		while (x->p1 < i && T[x->p1] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p1] - 1, r = (nwint)sp->ev[3 * x->p1 + 1] - 1;
-			x->H[s * n + r] += 1.0; x->p1++;
+			x->H[s * n + r] += (sp->evw ? sp->evw[x->p1] : 1.0); x->p1++;
 		}
 		while (x->p2 < x->p1 && T[x->p2] < tcur - x->v2) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			x->H[s * n + r] -= 1.0; x->p2++;
+			x->H[s * n + r] -= (sp->evw ? sp->evw[x->p2] : 1.0); x->p2++;
 		}
 	}
 	x->wsum = 0.0;
@@ -314,6 +324,31 @@ static void ext_fill(Ext *x, int q, int scal, int uniq, double tcur, const State
 		}
 		else for (j = 0; j < n * n; j++) X[j] = 0.0;
 	}
+}
+
+/* the statistic of the extended effect q (column col) at the event i: tv covariates, user statistics, the history effects */
+static void ext_fill_qc(Ext *x, const Spec *sp, int q, int col, nwint i, double tcur, const State *st, const char *actS) {
+	nwint n = x->n, m = sp->m, c;
+	if (q >= XTV0 && q <= 25) ext_fill_tv(x, q - XTV0, sp->tvx + ((size_t)col * (size_t)(m + 1) + (size_t)i) * (size_t)n, sp->xscal[q], st, actS);
+	else if (q == XUS) {
+		const double *u = sp->usx + ((size_t)col * (size_t)(m + 1) + (size_t)i) * (size_t)n * (size_t)n;
+		for (c = 0; c < n * n; c++) x->X[c] = u[c];
+		for (c = 0; c < n; c++) x->X[c * n + c] = 0.0;
+		if (sp->xscal[q] == 2) ext_std(x, st, actS);
+	}
+	else ext_fill(x, q, sp->xscal[q], sp->xuniq[q], tcur, st, actS);
+}
+
+static void ext_fill_par(Ext *x, const Spec *sp, int q, int col, nwint i, double tcur, const State *st, const char *actS) {
+	nwint n = x->n, c;
+	if (q == XINT) {
+		int ia = (int)sp->intab[2 * col], ib = (int)sp->intab[2 * col + 1];
+		ext_fill_qc(x, sp, sp->extq[ia], sp->extc[ia], i, tcur, st, actS);
+		memcpy(x->X2, x->X, (size_t)n * (size_t)n * sizeof(double));
+		ext_fill_qc(x, sp, sp->extq[ib], sp->extc[ib], i, tcur, st, actS);
+		for (c = 0; c < n * n; c++) x->X[c] *= x->X2[c];
+	}
+	else ext_fill_qc(x, sp, q, col, i, tcur, st, actS);
 }
 
 static int is_A(int e) { return e == 1 || e == 3 || e == 5 || e == 7 || e == 8 || e == 9 || e == 11 || e == 23 || e == 26 || e == 27; }
@@ -631,7 +666,8 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	int P = sp->P, p, q, rc = 0, nFE = 0, needE2 = (todo >= 2 || wantexx), interval = (sp->mode == 1);
 	char *hA, *hB, *hS, *hD;
 	Ext ex;
-	double *Dv = NULL, *dsum = NULL;
+	double *Dv = NULL, *dsum = NULL, *swt = NULL;
+	int32_t *scand = NULL;
 	int nD = 0, *dpar = NULL, dpos;
 	int *fesnd, *ferec, *feint;       /* parameter index of the fixed effect of an actor, -1 = none */
 	int *bl, *sl, nb = 0, ns = 0;     /* compact lists: B-type and S-type parameters */
@@ -679,7 +715,11 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	memset(&st, 0, sizeof(State));
 	if (state_init(sp, &st, theta)) { state_free(&st); rc = 909; goto fin; }
 	if (st.row) for (j = 0; j < n; j++) refresh_row(&st, j);
-	if ((nFE > 0 || nD > 0) && !dense) { rc = 1; goto fin; }       /* the fast evaluator does not do the fixed effects or the extended effects */
+	if ((nFE > 0 || nD > 0 || (sp->sampnum > 0 && !DG_out)) && !dense) { rc = 1; goto fin; }       /* the fast evaluator does not do the fixed effects or the extended effects */
+	if (sp->sampnum > 0 && !DG_out) {
+		swt = (double *)calloc(unn * unn, sizeof(double)); scand = (int32_t *)calloc(unn * unn, sizeof(int32_t));
+		if (!swt || !scand) { rc = 909; goto fin; }
+	}
 	if (nD > 0) {
 		Dv = (double *)calloc((size_t)nD * unn * unn, sizeof(double));
 		dsum = (double *)calloc(unn * unn, sizeof(double));
@@ -772,8 +812,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				ext_advance(&ex, sp, i, tcur);
 				for (dpos = 0; dpos < nD; dpos++) {
 					int pp = dpar[dpos], qx = sp->par[pp].eff - XE0;
-					if (qx >= XTV0) ext_fill_tv(&ex, qx - XTV0, sp->tvx + ((size_t)sp->par[pp].col * (size_t)(m + 1) + (size_t)i) * unn, sp->xscal[qx], &st, actS);
-					else ext_fill(&ex, qx, sp->xscal[qx], sp->xuniq[qx], tcur, &st, actS);
+					ext_fill_par(&ex, sp, qx, sp->par[pp].col, i, tcur, &st, actS);
 					memcpy(Dv + (size_t)dpos * unn * unn, ex.X, unn * unn * sizeof(double));
 				}
 				for (c = 0; c < n * n; c++) {
@@ -937,6 +976,38 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			else {
 				/* dense evaluator: all dyads j != k of the risk set, one global shift */
 				double mx = -1e308, Z = 0.0;
+				if (swt && isev && counted) {
+					/* case-control sampling of the risk set: the observed dyad (weight 1) and sampnum of the other dyads, each with weight (R - 1) / sampnum */
+					size_t nc = 0, q2;
+					uint64_t z = (uint64_t)(sp->sampseed * 1000003.0) + (uint64_t)i * 0x9E3779B97F4A7C15ULL;
+					for (c = 0; c < n * n; c++) swt[c] = 0.0;
+					for (j = 0; j < n; j++) {
+						if (!actS[j]) continue;
+						for (k = 0; k < n; k++) {
+							int32_t ps2;
+							if (j == k || !actS[k] || (j == s && k == r)) continue;
+							ps2 = st.pidx ? st.pidx[j * n + k] : -1;
+							if (ps2 >= 0 && st.row[j].excl[ps2]) continue;
+							scand[nc++] = (int32_t)(j * n + k);
+						}
+					}
+					if ((size_t)sp->sampnum >= nc) { for (q2 = 0; q2 < nc; q2++) swt[scand[q2]] = 1.0; }
+					else {
+						double wsamp = (double)nc / (double)sp->sampnum;
+						for (q2 = 0; q2 < (size_t)sp->sampnum; q2++) {
+							uint64_t u;
+							size_t pick;
+							int32_t tmpv;
+							z += 0x9E3779B97F4A7C15ULL; u = z;
+							u = (u ^ (u >> 30)) * 0xBF58476D1CE4E5B9ULL; u = (u ^ (u >> 27)) * 0x94D049BB133111EBULL; u ^= u >> 31;
+							pick = q2 + (size_t)(u % (uint64_t)(nc - q2));
+							tmpv = scand[q2]; scand[q2] = scand[pick]; scand[pick] = tmpv;
+							swt[scand[q2]] = wsamp;
+						}
+					}
+					swt[s * n + r] = 1.0;
+				}
+				else if (swt) for (c = 0; c < n * n; c++) swt[c] = 1.0;
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
 					for (k = 0; k < n; k++) {
@@ -948,6 +1019,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
 						if (nD > 0) v += dsum[j * n + k];
+						if (swt && swt[j * n + k] == 0.0) continue;
 						if (v > mx) mx = v;
 					}
 				}
@@ -965,7 +1037,9 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
 						if (nD > 0) v += dsum[j * n + k];
+						if (swt && swt[j * n + k] == 0.0) continue;
 						w = exp(v - mx);
+						if (swt) w *= swt[j * n + k];
 						Z += w;
 						if (DG_out) DG_v[j * n + k] = v;
 						if (todo >= 1 || needE2) {
@@ -1071,7 +1145,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 done:
 	free(ws); free(psbuf); free(actS);
 fin:
-	free(Dv); free(dsum); ext_free(&ex);
+	free(Dv); free(dsum); free(swt); free(scand); ext_free(&ex);
 	free(hA); free(hB); free(hS); free(hD); free(dpar); free(bl); free(sl); free(bpos); free(spos); free(fesnd); free(ferec); free(feint); free(A); free(B);
 	state_free(&st);
 	return rc;
@@ -1108,7 +1182,10 @@ static int spec_read(Spec *sp, nwint L) {
 		sp->xuniq[k] = sp->blob[XH_FLAG + 2 * NXMAX + k] != 0.0;
 	}
 	sp->ntv = (int)sp->blob[XH_NTV];
-	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0) return 198;
+	sp->hasw = (int)sp->blob[XH_HASW]; sp->nus = (int)sp->blob[XH_NUS]; sp->nint = (int)sp->blob[XH_NINT];
+	sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
+	sp->extq = NULL; sp->extc = NULL;
+	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;
 	if (sp->n * sp->n > 2000000000LL) { SF_error("rem_sim: too many actors\n"); return 198; }
 	if (sp->mode != 0 && sp->mode != 1) return 198;
@@ -1119,6 +1196,10 @@ static int spec_read(Spec *sp, nwint L) {
 	sp->ev = sp->blob + pos; pos += 3 * sp->m;
 	if (sp->hast) { sp->abst = sp->blob + pos; pos += sp->m; }
 	if (sp->ntv > 0) { sp->tvx = sp->blob + pos; pos += (nwint)sp->ntv * (sp->m + 1) * sp->n; }
+	sp->usx = NULL; sp->evw = NULL; sp->intab = NULL;
+	if (sp->nus > 0) { sp->usx = sp->blob + pos; pos += (nwint)sp->nus * (sp->m + 1) * sp->n * sp->n; }
+	if (sp->hasw) { sp->evw = sp->blob + pos; pos += sp->m; }
+	if (sp->nint > 0) { sp->intab = sp->blob + pos; pos += 2 * (nwint)sp->nint; }
 	sp->cs = sp->blob + pos; pos += sp->n * sp->ncs;
 	sp->cr = sp->blob + pos; pos += sp->n * sp->ncr;
 	sp->ci = sp->blob + pos; pos += sp->n * sp->nci;
@@ -1147,12 +1228,22 @@ static int spec_read(Spec *sp, nwint L) {
 			for (c = 0; c < nc; c++) { sp->pall[cnt].eff = e; sp->pall[cnt].col = (e >= 19 && e <= 21) ? c + 1 : c; cnt++; }
 		}
 		{
-			int tvb = 0;
+			int tvb = 0, nxb = 0;
+			sp->extq = (int *)calloc((size_t)(cnt + 64), sizeof(int)); sp->extc = (int *)calloc((size_t)(cnt + 64), sizeof(int));
+			if (!sp->extq || !sp->extc) return 909;
 			for (e = 0; e < NXMAX; e++) if (sp->xact[e] > 0) {
-				for (c = 0; c < sp->xact[e]; c++) { sp->pall[cnt].eff = XE0 + e; sp->pall[cnt].col = (e >= XTV0 ? tvb + c : 0); cnt++; }
-				if (e >= XTV0) tvb += sp->xact[e];
+				for (c = 0; c < sp->xact[e]; c++) {
+					sp->pall[cnt].eff = XE0 + e;
+					sp->pall[cnt].col = ((e >= XTV0 && e <= 25) ? tvb + c : (e >= XUS ? c : 0));
+					if (e < XINT) { sp->extq[nxb] = e; sp->extc[nxb] = sp->pall[cnt].col; nxb++; }
+					cnt++;
+				}
+				if (e >= XTV0 && e <= 25) tvb += sp->xact[e];
 			}
+			sp->nextb = nxb;
 			if (tvb != sp->ntv) return 198;
+			if (sp->xact[XUS] != sp->nus || sp->xact[XINT] != sp->nint) return 198;
+			for (c = 0; c < 2 * sp->nint; c++) if (sp->intab[c] < 0 || (int)sp->intab[c] >= nxb) return 198;
 		}
 	}
 	if (sp->hasdrop) { sp->drop = sp->blob + pos; pos += sp->Pall; }
@@ -1254,7 +1345,7 @@ STDLL stata_call(int argc, char *argv[]) {
 		}
 		free(DG_out); free(DG_v); free(DG_w);
 		DG_out = NULL; DG_v = NULL; DG_w = NULL;
-		free(sp.blob); free(sp.pall); free(sp.par);
+		free(sp.blob); free(sp.pall); free(sp.par); free(sp.extq); free(sp.extc);
 		free(theta); free(g); free(H); free(Exx);
 		return rc;
 	}
@@ -1281,7 +1372,7 @@ STDLL stata_call(int argc, char *argv[]) {
 		for (k = 0; k < Pt; k++) SF_vstore(2, (ST_int)(2 + Pt + Pt * Pt + k), Exx[k]);
 		SF_vstore(2, (ST_int)(2 + Pt + Pt * Pt + Pt), (ST_double)usedense);
 	}
-	free(sp.blob); free(sp.pall); free(sp.par);
+	free(sp.blob); free(sp.pall); free(sp.par); free(sp.extq); free(sp.extc);
 	free(theta); free(g); free(H); free(Exx);
 	return rc;
 }

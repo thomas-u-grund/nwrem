@@ -80,6 +80,14 @@
 {opt tvaverage(varlist)}
 {opt tvminimum(varlist)}
 {opt tvmaximum(varlist)}
+{opt tieid1(varname)}
+{opt tieid2(varname)}
+{opt tietime(varname)}
+{opt tiecov(varlist)}
+{opt users:tat(namelist)}
+{opt interact:ions(string)}
+{opt evw:eight}
+{opt sampn:um(#)}
 {opt mem:ory(full|window|decay|interval)}
 {opt memv:alue(# [#])}
 {opt memt:ime(order|actual)}
@@ -160,6 +168,11 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt tvsend(varlist)}, {opt tvreceive(varlist)}}value of a time-varying actor covariate for the sender, for the receiver{p_end}
 {synopt:{opt tvsame()}, {opt tvdifference()}, {opt tvsigneddifference()}, {opt tvaverage()}, {opt tvminimum()}, {opt tvmaximum()}}pair statistics of a time-varying actor covariate: equal (1/0), absolute difference, sender minus receiver, mean, minimum, maximum{p_end}
 {synopt:{opt tvid(varname)}, {opt tvtime(varname)}}the data set holds one row per actor and time: {opt tvid()} gives the actor (the node name), {opt tvtime()} the time from which the values in the row hold{p_end}
+{synopt:{opt tiecov(varlist)}}tie (dyad) covariates, time-varying: the data in memory has one row per dyad and change, with {opt tieid1()} (sender), {opt tieid2()} (receiver), {opt tietime()} (time from which the value holds) and the covariates; a dyad without a row has the value 0 until its first row (remstats {bf:tie}){p_end}
+{synopt:{opt userstat(namelist)}}user statistics: Mata matrices with one row per event (in time order) and n*n columns (row by row, the cell of sender j and receiver k is column (j-1)*n+k); the statistic at the event (remstats {bf:userStat}). A constant statistic over dyads gives an event covariate, usable in interactions{p_end}
+{synopt:{opt interactions(string)}}products of two coefficients of the extended effects (as named in the table), written {it:a}{bf:*}{it:b}, for example {bf:inertia*tvsend_x}; both main effects must be in the model{p_end}
+{synopt:{opt evweight}}weights the history by the value of the events (the third variable of {cmd:nwset ... , eventtime()}); remify's weight column{p_end}
+{synopt:{opt sampnum(#)}}case-control sampling of the risk set: each event is compared with the observed dyad and # randomly chosen other dyads, weighted by the risk set size; {opt seed()} fixes the draw. Ordinal likelihood only{p_end}
 {synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
 {synopt:{opt memvalue(# [#])}}the window length, the half-life, or the lower and upper limit{p_end}
 {synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the default with {opt interval}){p_end}

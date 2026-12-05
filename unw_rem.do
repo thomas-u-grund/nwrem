@@ -37,6 +37,7 @@ capture mata: mata drop rem_nat_dependent()
 capture mata: mata drop rem_nat_dependent_par()
 capture mata: mata drop rem_nat_prior()
 capture mata: mata drop rem_event_dt()
+capture mata: mata drop rem_us_build()
 capture mata: mata drop RemFitX()
 capture mata: mata drop rem_nat_optimize()
 capture mata: mata drop RemFitMulti()
@@ -162,6 +163,7 @@ class RemNat {
 	real rowvector cg, ckeep
 	real matrix cH
 	real colvector abst  // absolute event times of the sorted events (needed by the extended effects)
+	real matrix usm      // values of the user statistics: nus * (m + 1) rows, n * n columns
 	real matrix tvm      // values of the time-varying actor covariates at the events: ntv * (m + 1) rows, n columns
 	string scalar origframe
 
@@ -230,7 +232,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	real scalar nev, k, ncs, ncr, nci, nce, c, need, nx
 	real rowvector hdr
 	real matrix Cz
-	external real rowvector REM_EXT
+	external real rowvector REM_EXT, REM_INT
 
 	nev = rows(ev)
 	ncs = rows(CS)
@@ -254,21 +256,32 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	hdr[17..43] = active
 	// extended effects (remstats statistics): REM_EXT = (memory mode, value 1, value 2, 32 flags, 32 scaling codes, 32 unique flags, 1 = actual event times for the memory with the ordinal likelihood)
 	nx = 0
-	if (cols(REM_EXT) == 100) {
+	if (cols(REM_EXT) == 104) {
 		nx = sum(REM_EXT[4..35])
 		if (nx > 0) {
 			if (rows(abst) != nev) _error("nwrem: the extended effects need the event times (internal error).")
 			hdr[49..51] = REM_EXT[1..3]
 			hdr[52] = 1
 			hdr[53] = sum(REM_EXT[22..29])
+			hdr[54] = REM_EXT[101]
+			hdr[55] = REM_EXT[30]
+			hdr[56] = REM_EXT[31]
 			hdr[57..88] = REM_EXT[4..35]
 			hdr[89..120] = REM_EXT[36..67]
 			hdr[121..152] = REM_EXT[68..99]
 		}
 	}
+	if (cols(REM_EXT) == 104) {
+		hdr[153] = REM_EXT[102]
+		hdr[154] = REM_EXT[103]
+	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
 	if (nx > 0) blob0 = blob0 \ abst
 	if (nx > 0) if (hdr[53] > 0) blob0 = blob0 \ vec(tvm')
+	if (nx > 0) if (hdr[55] > 0) blob0 = blob0 \ vec(usm')
+	if (nx > 0) if (hdr[54] > 0) blob0 = blob0 \ ev[., 4]
+	if (nx > 0) if (hdr[56] > 0) blob0 = blob0 \ REM_INT'
+
 	if (ncs > 0) blob0 = blob0 \ vec(CS')
 	if (ncr > 0) blob0 = blob0 \ vec(CR')
 	if (nci > 0) blob0 = blob0 \ vec(CI')
@@ -647,12 +660,63 @@ real matrix rem_tv_build(real colvector tt, real scalar dtc, real scalar n)
 	return(res)
 }
 
+// the user statistics: tie covariates (REM_TIE: sender, receiver, time, values; the value of a dyad is the last one with time <= the time of the
+// event, 0 before the first) and Mata matrices (REM_UM: row i is the statistic at event i, in the time order of the events; n * n columns per statistic)
+real matrix rem_us_build(real colvector tev0, real scalar dtc, real scalar n)
+{
+	external real matrix REM_TIE, REM_UM
+	real matrix T, res
+	real colvector tev, o
+	real scalar m, ntie, nu, c, g0, g1, i, p, nn
+
+	m = rows(tev0)
+	tev = tev0 \ (tev0[m] + dtc)
+	nn = n * n
+	ntie = 0
+	nu = 0
+	if (rows(REM_TIE) > 0) ntie = cols(REM_TIE) - 3
+	if (rows(REM_UM) > 0) {
+		if (cols(REM_UM) - nn * floor(cols(REM_UM) / nn) != 0 | (rows(REM_UM) != m & rows(REM_UM) != m + 1)) {
+			errprintf("{p 0 0 2}nwrem: userstat() matrices need %s rows (one per event) and a multiple of %s columns (n x n, row by row).{p_end}\n", strofreal(m), strofreal(nn))
+			exit(3200)
+		}
+		nu = cols(REM_UM) / nn
+	}
+	res = J((ntie + nu) * (m + 1), nn, 0)
+	if (ntie > 0) {
+		o = order(REM_TIE, (1, 2, 3))
+		T = REM_TIE[o, .]
+		g0 = 1
+		while (g0 <= rows(T)) {
+			g1 = g0
+			while (g1 < rows(T)) {
+				if (T[g1 + 1, 1] == T[g0, 1] & T[g1 + 1, 2] == T[g0, 2]) g1++
+				else break
+			}
+			p = 0
+			for (i = 1; i <= m + 1; i++) {
+				while (g0 + p <= g1) {
+					if (T[g0 + p, 3] <= tev[i]) p++
+					else break
+				}
+				if (p > 0) for (c = 1; c <= ntie; c++) res[(c - 1) * (m + 1) + i, (T[g0, 1] - 1) * n + T[g0, 2]] = T[g0 + p - 1, 3 + c]
+			}
+			g0 = g1 + 1
+		}
+	}
+	for (c = 1; c <= nu; c++) {
+		for (i = 1; i <= m; i++) res[(ntie + c - 1) * (m + 1) + i, .] = REM_UM[i, ((c - 1) * nn + 1)..(c * nn)]
+		res[(ntie + c - 1) * (m + 1) + m + 1, .] = REM_UM[rows(REM_UM), ((c - 1) * nn + 1)..(c * nn)]
+	}
+	return(res)
+}
+
 // the time that memory and recency effects use: the event times (waiting-time likelihood, or REM_EXT's last cell = 1) or the order of the events
 real colvector rem_ext_time(real colvector tt, real scalar interval)
 {
 	external real rowvector REM_EXT
 
-	if (cols(REM_EXT) == 100) if (REM_EXT[100] == 0) return(1::rows(tt))
+	if (cols(REM_EXT) == 104) if (REM_EXT[100] == 0) return(1::rows(tt))
 	return(tt)
 }
 
@@ -676,7 +740,7 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 	real colvector lo, hi
 	external real rowvector REM_EXT
 
-	if (sum(active) == 0 & !(cols(REM_EXT) == 100 ? sum(REM_EXT[4..35]) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
+	if (sum(active) == 0 & !(cols(REM_EXT) == 104 ? sum(REM_EXT[4..35]) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
 	ev = rem_sorted_events(eventmat)
 	nev = rows(ev)
 	if (ncond < 0 | ncond >= nev | ncond != floor(ncond)) {
@@ -700,9 +764,9 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 			exit(459)
 		}
 		dtc = endt - tt[nev]
-		ev = (ev[., (1, 2)], rem_event_dt(ev, start))
+		ev = (ev[., (1, 2)], rem_event_dt(ev, start), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)))
 	}
-	else ev = (ev[., (1, 2)], J(nev, 1, 0))
+	else ev = (ev[., (1, 2)], J(nev, 1, 0), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)))
 	// the risk set: actor windows (first and last event number at which an actor is in the risk set) and dyad mask
 	win = J(0, 0, .)
 	if (rows(entry) > 0) {
@@ -770,7 +834,10 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
-	if (cols(REM_EXT) == 100) if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
+	if (cols(REM_EXT) == 104) {
+		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
+		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
+	}
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	NT.prior = opts[5]
 	NT.pmean = opts[6]
@@ -861,7 +928,10 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
-	if (cols(REM_EXT) == 100) if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
+	if (cols(REM_EXT) == 104) {
+		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
+		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
+	}
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	if (cols(b) != NT.Pall) {
 		NT.close()

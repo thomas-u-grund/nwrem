@@ -28,6 +28,7 @@ program nwrem, eclass
 		INERTIA RECIPROCITY INDEGSENDER INDEGRECEIVER OUTDEGSENDER OUTDEGRECEIVER TOTALDEGSENDER TOTALDEGRECEIVER OTP ITP OSP ISP ///
 		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
 		TVID(varname) TVTIME(varname numeric) TVSEND(varlist numeric) TVRECEIVE(varlist numeric) TVSAME(varlist numeric) TVDIFFERENCE(varlist numeric) TVSIGNEDDIFFERENCE(varlist numeric) TVAVERAGE(varlist numeric) TVMINIMUM(varlist numeric) TVMAXIMUM(varlist numeric) ///
+		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
@@ -164,7 +165,7 @@ program nwrem, eclass
 	// extended effects: the tie statistics of the R package remstats for directed events (history of weighted event counts,
 	// recency); the memory (memory(), memvalue()), the scaling and unique apply to all of them. They are evaluated by the dense
 	// evaluator of the plugin and come after the effects above in the coefficient table.
-	local __nwrem_xnames "inertia reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp osp isp recencycontinue recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver baseline tvsend tvreceive tvsame tvdifference tvsigneddifference tvaverage tvminimum tvmaximum"
+	local __nwrem_xnames "inertia reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp osp isp recencycontinue recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver baseline tvsend tvreceive tvsame tvdifference tvsigneddifference tvaverage tvminimum tvmaximum xus xint"
 	local __nwrem_xlabs ""
 	local __nwrem_xflags ""
 	local __nwrem_xscal ""
@@ -240,6 +241,31 @@ program nwrem, eclass
 		local __nwrem_tflag = (strlower(`"`memtime'"') == "actual")
 	}
 	local __nwrem_mmode = cond("`__nwrem_memmode'" == "full", 0, cond("`__nwrem_memmode'" == "window", 1, cond("`__nwrem_memmode'" == "decay", 2, 3)))
+	local xus ""
+	local xint ""
+	local __nwrem_tiecov ""
+	if `"`tiecov'"' != "" {
+		if "`tieid1'" == "" | "`tieid2'" == "" | "`tietime'" == "" {
+			di as error "{p 0 0 2}tiecov() needs {bf:tieid1()} (sender), {bf:tieid2()} (receiver) and {bf:tietime()} (the time from which the value holds).{p_end}"
+			error 198
+		}
+		foreach __nwrem_xv of local tiecov {
+			local xus "`xus' `=substr("tie_`__nwrem_xv'", 1, 32)'"
+			local __nwrem_tiecov "`__nwrem_tiecov' `__nwrem_xv'"
+		}
+	}
+	else if `"`tieid1'`tieid2'`tietime'"' != "" {
+		di as error "{p 0 0 2}tieid1(), tieid2() and tietime() belong to {bf:tiecov()}.{p_end}"
+		error 198
+	}
+	local __nwrem_userm ""
+	foreach __nwrem_xv of local userstat {
+		local xus "`xus' `=substr("user_`__nwrem_xv'", 1, 32)'"
+		local __nwrem_userm "`__nwrem_userm' `__nwrem_xv'"
+	}
+	local xus = trim("`xus'")
+	local xint "`interactions'"
+	local __nwrem_intord ""
 	foreach __nwrem_xe of local __nwrem_xnames {
 		local __nwrem_xfl : word count ``__nwrem_xe''
 		local __nwrem_xflags "`__nwrem_xflags'`=cond(`__nwrem_xq' > 0, ",", "")'`__nwrem_xfl'"
@@ -248,7 +274,26 @@ program nwrem, eclass
 		local __nwrem_scal = cond("`__nwrem_sc_`__nwrem_xe''" != "", "`__nwrem_sc_`__nwrem_xe''", "`__nwrem_scalall'")
 		if `__nwrem_xfl' {
 			local __nwrem_nx = `__nwrem_nx' + `__nwrem_xfl'
-			if `__nwrem_xq' >= 18 {
+			if `__nwrem_xq' == 27 {
+				foreach __nwrem_xv of local xint {
+					local __nwrem_ia = ""
+					local __nwrem_ib = ""
+					gettoken __nwrem_ca __nwrem_cb : __nwrem_xv, parse("*")
+					local __nwrem_cb = substr("`__nwrem_cb'", 2, .)
+					local __nwrem_ia : list posof "`__nwrem_ca'" in __nwrem_xlabs
+					local __nwrem_ib : list posof "`__nwrem_cb'" in __nwrem_xlabs
+					if `__nwrem_ia' == 0 | `__nwrem_ib' == 0 {
+						di as error "{p 0 0 2}interactions(): {bf:`__nwrem_xv'} must name two extended coefficients of the model (as in the coefficient table), written {it:a}{bf:*}{it:b}.{p_end}"
+						error 198
+					}
+					local __nwrem_intord "`__nwrem_intord'`=cond("`__nwrem_intord'" == "", "", ",")'`=`__nwrem_ia'-1',`=`__nwrem_ib'-1'"
+					local __nwrem_xlabs "`__nwrem_xlabs' `=substr(subinstr("`__nwrem_xv'", "*", "#", 1), 1, 32)'"
+				}
+			}
+			else if `__nwrem_xq' == 26 {
+				local __nwrem_xlabs "`__nwrem_xlabs' `xus'"
+			}
+			else if `__nwrem_xq' >= 18 {
 				foreach __nwrem_xv of local `__nwrem_xe' {
 					local __nwrem_xlabs "`__nwrem_xlabs' `=substr("`__nwrem_xe'_`__nwrem_xv'", 1, 32)'"
 					local __nwrem_tvvars "`__nwrem_tvvars' `__nwrem_xv'"
@@ -263,6 +308,8 @@ program nwrem, eclass
 				}
 				local __nwrem_xsc = cond("`__nwrem_scal'" == "std", 2, 0)
 				local __nwrem_xun = ("`unique'" != "")
+			}
+			else if `__nwrem_xq' == 27 {
 			}
 			else if `__nwrem_xq' >= 18 {
 				if "`__nwrem_scal'" == "prop" {
@@ -302,7 +349,20 @@ program nwrem, eclass
 		error 198
 	}
 	local __nwrem_extset "REM_EXT = J(1, 0, .)"
-	if `__nwrem_nx' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag')"
+	local __nwrem_evw = ("`evweight'" != "")
+	local __nwrem_sampn = `sampnum'
+	local __nwrem_sampseed = 1
+	if `"`seed'"' != "" capture local __nwrem_sampseed = real("`seed'")
+	if missing(`__nwrem_sampseed') local __nwrem_sampseed = 1
+	if `__nwrem_evw' & `__nwrem_nx' == 0 {
+		di as error "evweight applies to the extended effects (the weighted history of remstats)"
+		error 198
+	}
+	if `__nwrem_sampn' < 0 | (`__nwrem_sampn' > 0 & "`interval'" != "") {
+		di as error "sampnum() must be a positive integer and belongs to the ordinal likelihood (not {bf:interval})"
+		error 198
+	}
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag', `__nwrem_evw', `__nwrem_sampn', `__nwrem_sampseed', 0)"
 	if `__nwrem_nactive' == 0 {
 		di as error "{p 0 0 2}nwrem requires at least one effect: {bf:nodsnd} {bf:nidrec} {bf:nidsnd} {bf:nodrec} {bf:ntdegsnd} {bf:ntdegrec} {bf:frpsndsnd} {bf:frrecsnd} {bf:covsnd()} {bf:covrec()} {bf:covint()} {bf:covevent()} {bf:rsndsnd} {bf:rrecsnd} {bf:otpsnd} {bf:itpsnd} {bf:ospsnd} {bf:ispsnd} {bf:fesnd} {bf:ferec} {bf:feint} {bf:psabba} {bf:psabby} {bf:psabxa} {bf:psabxb} {bf:psabxy} {bf:psabay} (see {help nwrem} for what each computes).{p_end}"
 		error 198
@@ -509,7 +569,7 @@ program nwrem, eclass
 	// diagnostics at the stored coefficients (matrix __nwrem_dgb) instead of fitting; # is the size of the top-k set. The results
 	// are left in the matrices __nwrem_dgdg, __nwrem_dgact and the scalars __nwrem_dgfinal, __nwrem_dgncond; e() is not touched.
 	mata: `__nwrem_extset'
-	capture mata: mata drop REM_TVA REM_TVT REM_TVV
+	capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 	if `"`__nwrem_tvvars'"' != "" {
 		unw_defs
 		foreach __nwrem_xv of local __nwrem_tvvars {
@@ -532,6 +592,39 @@ program nwrem, eclass
 		mata: REM_TVT = st_data(., "`tvtime'")
 		mata: REM_TVV = st_data(., "`__nwrem_tvvars'")
 	}
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 {
+		if `__nwrem_nx' == 0 {
+			local __nwrem_extset "REM_EXT = (0, 0, 0, J(1, 96, 0), 0, 0, `__nwrem_sampn', `__nwrem_sampseed', 0)"
+			mata: `__nwrem_extset'
+		}
+	}
+	capture mata: mata drop REM_TIE REM_UM REM_INT
+	if "`__nwrem_intord'" != "" mata: REM_INT = (`__nwrem_intord')
+	else mata: REM_INT = J(1, 0, .)
+	if `"`__nwrem_tiecov'"' != "" {
+		foreach __nwrem_xv of varlist `tieid1' `tieid2' `tietime' `__nwrem_tiecov' {
+			quietly count if missing(`__nwrem_xv')
+			if r(N) > 0 {
+				di as error "{p 0 0 2}tieid1(), tieid2(), tietime() and tiecov() have missing values in `__nwrem_xv'.{p_end}"
+				error 416
+			}
+		}
+		capture noisily mata: REM_TIE = (rem_tv_actor(`netobj'->get_nodenames(), "`tieid1'"), rem_tv_actor(`netobj'->get_nodenames(), "`tieid2'"), st_data(., "`tietime'"), st_data(., "`__nwrem_tiecov'"))
+		if _rc exit 198
+	}
+	if `"`__nwrem_userm'"' != "" {
+		local __nwrem_ucat ""
+		foreach __nwrem_xv of local __nwrem_userm {
+			capture mata: _tmpum = `__nwrem_xv'
+			if _rc {
+				di as error "{p 0 0 2}userstat(): the Mata matrix {bf:`__nwrem_xv'} does not exist.{p_end}"
+				error 3499
+			}
+			local __nwrem_ucat "`__nwrem_ucat'`=cond("`__nwrem_ucat'" == "", "", ",")'`__nwrem_xv'"
+		}
+		capture mata: mata drop _tmpum
+		mata: REM_UM = (`__nwrem_ucat')
+	}
 	if `"`nwxdiag'"' != "" {
 		local __nwrem_frame = c(frame)
 		capture noisily mata: RemDiag(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', 0, 0, 100, 4), st_matrix("__nwrem_dgb"), `nwxdiag', "__nwrem_dg")
@@ -540,7 +633,7 @@ program nwrem, eclass
 		capture frame drop __nwrem_native
 		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 		capture mata: REM_EXT = J(1, 0, .)
-		capture mata: mata drop REM_TVA REM_TVT REM_TVV
+		capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 		exit `__nwrem_rc'
 	}
 
@@ -553,7 +646,7 @@ program nwrem, eclass
 	capture frame drop __nwrem_native
 	capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 	capture mata: REM_EXT = J(1, 0, .)
-	capture mata: mata drop REM_TVA REM_TVT REM_TVV
+	capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 	if `__nwrem_rc' {
 		capture matrix drop __nwrem_b
 		capture matrix drop __nwrem_V

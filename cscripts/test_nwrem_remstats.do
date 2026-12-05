@@ -114,3 +114,78 @@ nwset sender receiver, eventtime(time) directed name(ev2)
 nwrem ev2, rsndsnd rrecsnd condition(1)
 chk 1e-5 -404.4205988446 rsndsnd 0.1631177946 rrecsnd -0.1365124244
 di "PASS rrank effects equal rsndsnd and rrecsnd"
+
+* event weights (the value of the events weights the history, remify's weight column), tie covariates, user statistics and interactions
+import delimited using "dev/rem_remstats_events.csv", clear
+gen long evno = _n
+preserve
+import delimited using "dev/evw.csv", clear
+gen long evno = _n
+tempfile evw
+save `evw'
+restore
+merge 1:1 evno using `evw', nogenerate
+drop evno
+nwset sender receiver w, eventtime(time) directed name(evw)
+nwrem evw, inertia otp outdegsender evweight condition(1)
+chk 1e-5 -403.5050543973 inertia -0.0489052195 otp -0.0371304669 outdegsender 0.0228531535
+di "PASS event weights"
+import delimited using "dev/tiedat.csv", clear
+gen str3 s1 = "n" + string(s)
+gen str3 r1 = "n" + string(r)
+nwrem ev, tieid1(s1) tieid2(r1) tietime(time) tiecov(w) inertia condition(1)
+chk 1e-4 -400.7596553499 tie_w 0.2820690970 inertia -0.0811154218
+di "PASS tie covariates"
+import delimited using "dev/usermat.csv", clear
+mata:
+X = st_data(., .)
+UM = J(rows(X), 36, 0)
+c = 0
+for (j = 1; j <= 6; j++) {
+	for (k = 1; k <= 6; k++) {
+		if (j != k) {
+			c = c + 1
+			UM[., (j - 1) * 6 + k] = X[., c]
+		}
+	}
+}
+end
+nwrem ev, userstat(UM) reciprocity condition(1)
+chk 1e-4 -404.0573725951 user_UM -0.0065010047 reciprocity -0.0807105361
+di "PASS user statistics"
+nwrem ev, inertia userstat(UM) interactions(inertia*user_UM) condition(1)
+assert reldif(e(ll), -403.9004923338) < 1e-5
+matrix bb = e(b)
+assert abs(bb[1,1] - (-0.0462885169)) < 1e-4 & abs(bb[1,2] - (-0.1285022431)) < 1e-4 & abs(bb[1,3] - 0.0620562518) < 1e-4
+di "PASS interaction with a user statistic"
+nwrem ev, inertia reciprocity interactions(inertia*reciprocity) condition(1)
+assert reldif(e(ll), -403.0323105508) < 1e-5
+matrix bb = e(b)
+assert abs(bb[1,1] - (0.0180620081)) < 1e-4 & abs(bb[1,2] - (-0.0088601452)) < 1e-4 & abs(bb[1,3] - (-0.0444422901)) < 1e-4
+di "PASS interaction"
+capture nwrem ev, inertia interactions(inertia*nothing)
+assert _rc == 198
+capture nwrem ev, evweight inertia sampnum(3) interval
+assert _rc == 198
+di "PASS weights, tie, user statistics, interactions"
+
+* case-control sampling of the risk set (sampnum()): all non-events = the full likelihood; fewer = a reproducible approximation
+import delimited using "dev/rem_remstats_events.csv", clear
+nwset sender receiver, eventtime(time) directed name(ev3)
+nwrem ev3, inertia reciprocity outdegsender condition(1)
+local ll0 = e(ll)
+matrix b0 = e(b)
+nwrem ev3, inertia reciprocity outdegsender condition(1) sampnum(29)
+assert reldif(e(ll), `ll0') < 1e-9
+nwrem ev3, inertia reciprocity outdegsender condition(1) sampnum(15) seed(7)
+local ll1 = e(ll)
+matrix b1 = e(b)
+nwrem ev3, inertia reciprocity outdegsender condition(1) sampnum(15) seed(7)
+assert e(ll) == `ll1'
+assert mreldif(e(b), b1) == 0
+assert abs(b1[1,1] - b0[1,1]) < 0.3 & abs(b1[1,2] - b0[1,2]) < 0.3
+nwrem ev3, inertia reciprocity outdegsender condition(1) sampnum(15) seed(8)
+assert e(ll) != `ll1'
+nwrem ev3, nodsnd nidrec condition(1) sampnum(10)
+assert e(ll) < 0
+di "PASS case-control sampling"
