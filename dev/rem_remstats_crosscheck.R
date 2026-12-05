@@ -24,12 +24,14 @@ mle <- function(ef, tag, interval = FALSE, ...) {
   o2 <- optim(o$par, nll, method = "BFGS", control = list(reltol = 1e-15, maxit = 500))
   cat(sprintf("%s ll=%.10f\n", tag, -o2$value)); cat(paste(sprintf("%.10f", o2$par), collapse = " "), "\n")
 }
-mle(~ inertia() + reciprocity() + outdegreeSender() + indegreeReceiver(), "base")
-mle(~ recencyContinue() + recencySendSender() + recencyReceiveReceiver() + otp() + isp(), "rec")
-mle(~ inertia() + reciprocity() + totaldegreeSender(), "decay", memory = "decay", memory_value = 15)
-mle(~ inertia() + otp(), "window", memory = "window", memory_value = 12)
-mle(~ inertia(scaling = "prop") + outdegreeSender(scaling = "std") + reciprocity(scaling = "std"), "scal")
-mle(~ inertia() + reciprocity() + outdegreeSender(), "interval", interval = TRUE)
-mle(~ recencyContinue() + recencySendSender() + inertia(), "interval_rec", interval = TRUE)
-mle(~ inertia() + reciprocity() + otp(), "interval_decay", interval = TRUE, memory = "decay", memory_value = 4)
-mle(~ inertia() + indegreeReceiver(), "interval_int", interval = TRUE, memory = "interval", memory_value = c(1, 6))
+
+set.seed(77)
+tmax <- max(ev$time)
+rows <- list()
+for (a in 1:6) { tms <- c(0, sort(runif(3, 0, tmax))); rows[[a]] <- data.frame(id = a, name = paste0("a", a), time = tms, x = round(rnorm(4), 3), z = round(rnorm(4), 3)) }
+att <- do.call(rbind, rows)
+write.csv(att[, c("id", "time", "x", "z")], "remref/att7.csv", row.names = FALSE)
+mle(~ send("x", attr_actors = att) + receive("x", attr_actors = att), "tvsendreceive")
+mle(~ same("z", attr_actors = att) + difference("x", attr_actors = att) + inertia(), "tvsame_diff")
+mle(~ average("x", attr_actors = att) + minimum("z", attr_actors = att) + maximum("z", attr_actors = att), "tvavgminmax")
+mle(~ send("x", attr_actors = att, scaling = "std") + difference("z", attr_actors = att, absolute = FALSE), "tvstd_signed")

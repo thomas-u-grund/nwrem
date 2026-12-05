@@ -86,7 +86,9 @@ typedef int64_t nwint;
 #define NEFF 27
 #define NXMAX 32          /* extended effects (remstats-style statistics evaluated by the dense evaluator): numbers 28 .. 28+NXMAX-1 */
 #define XE0 28
+#define XTV0 18           /* extended effects 18 .. 25: send, receive, same, difference, signed difference, average, minimum, maximum of a time-varying actor covariate */
 #define XH_MEM 48         /* header cells (0-based): memory mode (0 full, 1 window, 2 decay, 3 interval), its values */
+#define XH_NTV 52         /* number of time-varying actor covariates (blocks of (m+1) x n values after the event times) */
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
 #define XH_FLAG 56        /* NXMAX flags of the extended effects, then NXMAX scaling codes (0 none, 1 prop, 2 std), then NXMAX unique flags */
 
@@ -99,7 +101,8 @@ typedef struct {
 	int ncs, ncr, nci, nce;
 	int act[NEFF];
 	int hasmask, haswin, hasdrop;
-	int memmode, hast, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
+	int memmode, hast, ntv, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
+	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
 	double mv1, mv2;
 	const double *abst;               /* m absolute event times (extended effects) or NULL */
 	const double *ev;                 /* m x 3 */
@@ -219,12 +222,48 @@ static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 	for (j = 0; j < n; j++) for (k = 0; k < n; k++) { double h = x->H[j * n + k]; x->outd[j] += h; x->ind[k] += h; x->wsum += h; }
 }
 
+/* statistic of kind kq (0 send, 1 receive, 2 same, 3 |difference|, 4 signed difference, 5 average, 6 minimum, 7 maximum) of the actor covariate xv */
+static void ext_fill_tv(Ext *x, int kq, const double *xv, int scal, const State *st, const char *actS);
+
 static int ext_inrs(const State *st, const char *actS, nwint j, nwint k) {
 	int32_t ps;
 	if (j == k || !actS[j] || !actS[k]) return 0;
 	ps = st->pidx ? st->pidx[j * st->n + k] : -1;
 	if (ps >= 0 && st->row[j].excl[ps]) return 0;
 	return 1;
+}
+
+static void ext_std(Ext *x, const State *st, const char *actS) {
+	nwint n = x->n, j, k;
+	double *X = x->X, sum = 0.0, ss = 0.0, mean, sd;
+	nwint cnt = 0;
+	for (j = 0; j < n; j++) for (k = 0; k < n; k++) if (ext_inrs(st, actS, j, k)) { sum += X[j * n + k]; cnt++; }
+	if (cnt > 1) {
+		mean = sum / (double)cnt;
+		for (j = 0; j < n; j++) for (k = 0; k < n; k++) if (ext_inrs(st, actS, j, k)) { double d = X[j * n + k] - mean; ss += d * d; }
+		sd = sqrt(ss / (double)(cnt - 1));
+		for (j = 0; j < n; j++) for (k = 0; k < n; k++) X[j * n + k] = (sd > 0.0 && j != k) ? (X[j * n + k] - mean) / sd : 0.0;
+	}
+	else for (j = 0; j < n * n; j++) X[j] = 0.0;
+}
+
+static void ext_fill_tv(Ext *x, int kq, const double *xv, int scal, const State *st, const char *actS) {
+	nwint n = x->n, j, k;
+	for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
+		double v = 0.0, a = xv[j], b = xv[k];
+		if (j != k) switch (kq) {
+		case 0: v = a; break;
+		case 1: v = b; break;
+		case 2: v = (a == b) ? 1.0 : 0.0; break;
+		case 3: v = fabs(a - b); break;
+		case 4: v = a - b; break;
+		case 5: v = (a + b) / 2.0; break;
+		case 6: v = a < b ? a : b; break;
+		case 7: v = a > b ? a : b; break;
+		}
+		x->X[j * n + k] = v;
+	}
+	if (scal == 2) ext_std(x, st, actS);
 }
 
 /* the statistic q for every dyad (j,k) at time tcur into x->X (the diagonal 0) */
@@ -732,8 +771,9 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				double tcur = isev ? sp->abst[i] : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
 				ext_advance(&ex, sp, i, tcur);
 				for (dpos = 0; dpos < nD; dpos++) {
-					int pp = dpar[dpos], qx = sp->par[pp].col;
-					ext_fill(&ex, qx, sp->xscal[qx], sp->xuniq[qx], tcur, &st, actS);
+					int pp = dpar[dpos], qx = sp->par[pp].eff - XE0;
+					if (qx >= XTV0) ext_fill_tv(&ex, qx - XTV0, sp->tvx + ((size_t)sp->par[pp].col * (size_t)(m + 1) + (size_t)i) * unn, sp->xscal[qx], &st, actS);
+					else ext_fill(&ex, qx, sp->xscal[qx], sp->xuniq[qx], tcur, &st, actS);
 					memcpy(Dv + (size_t)dpos * unn * unn, ex.X, unn * unn * sizeof(double));
 				}
 				for (c = 0; c < n * n; c++) {
@@ -1063,20 +1103,22 @@ static int spec_read(Spec *sp, nwint L) {
 	sp->memmode = (int)sp->blob[XH_MEM]; sp->mv1 = sp->blob[XH_MEM + 1]; sp->mv2 = sp->blob[XH_MEM + 2];
 	sp->hast = sp->blob[XH_HAST] != 0.0;
 	for (k = 0; k < NXMAX; k++) {
-		sp->xact[k] = sp->blob[XH_FLAG + k] != 0.0;
+		sp->xact[k] = (int)sp->blob[XH_FLAG + k];
 		sp->xscal[k] = (int)sp->blob[XH_FLAG + NXMAX + k];
 		sp->xuniq[k] = sp->blob[XH_FLAG + 2 * NXMAX + k] != 0.0;
 	}
-	if (sp->memmode < 0 || sp->memmode > 3) return 198;
+	sp->ntv = (int)sp->blob[XH_NTV];
+	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;
 	if (sp->n * sp->n > 2000000000LL) { SF_error("rem_sim: too many actors\n"); return 198; }
 	if (sp->mode != 0 && sp->mode != 1) return 198;
 	if (sp->ncond < 0 || sp->ncond >= sp->m) return 198;
 	if (sp->ncs < 0 || sp->ncr < 0 || sp->nci < 0 || sp->nce < 0) return 198;
-	{ int anyx = 0; for (k = 0; k < NXMAX; k++) if (sp->xact[k]) anyx = 1; if (anyx && !sp->hast) return 198; }
+	{ int anyx = 0; for (k = 0; k < NXMAX; k++) if (sp->xact[k] > 0) anyx = 1; if (anyx && !sp->hast) return 198; }
 	pos = HDR;
 	sp->ev = sp->blob + pos; pos += 3 * sp->m;
 	if (sp->hast) { sp->abst = sp->blob + pos; pos += sp->m; }
+	if (sp->ntv > 0) { sp->tvx = sp->blob + pos; pos += (nwint)sp->ntv * (sp->m + 1) * sp->n; }
 	sp->cs = sp->blob + pos; pos += sp->n * sp->ncs;
 	sp->cr = sp->blob + pos; pos += sp->n * sp->ncr;
 	sp->ci = sp->blob + pos; pos += sp->n * sp->nci;
@@ -1092,7 +1134,7 @@ static int spec_read(Spec *sp, nwint L) {
 			else if (e >= 19 && e <= 21) nc = (int)sp->n - 1;
 			cnt += nc;
 		}
-		for (e = 0; e < NXMAX; e++) if (sp->xact[e]) cnt++;
+		for (e = 0; e < NXMAX; e++) if (sp->xact[e] > 0) cnt += sp->xact[e];
 		sp->Pall = (int)cnt;
 		sp->pall = (Par *)calloc((size_t)(cnt > 0 ? cnt : 1), sizeof(Par));
 		sp->par = (Par *)calloc((size_t)(cnt > 0 ? cnt : 1), sizeof(Par));
@@ -1104,7 +1146,14 @@ static int spec_read(Spec *sp, nwint L) {
 			else if (e >= 19 && e <= 21) nc = (int)sp->n - 1;
 			for (c = 0; c < nc; c++) { sp->pall[cnt].eff = e; sp->pall[cnt].col = (e >= 19 && e <= 21) ? c + 1 : c; cnt++; }
 		}
-		for (e = 0; e < NXMAX; e++) if (sp->xact[e]) { sp->pall[cnt].eff = XE0 + e; sp->pall[cnt].col = e; cnt++; }
+		{
+			int tvb = 0;
+			for (e = 0; e < NXMAX; e++) if (sp->xact[e] > 0) {
+				for (c = 0; c < sp->xact[e]; c++) { sp->pall[cnt].eff = XE0 + e; sp->pall[cnt].col = (e >= XTV0 ? tvb + c : 0); cnt++; }
+				if (e >= XTV0) tvb += sp->xact[e];
+			}
+			if (tvb != sp->ntv) return 198;
+		}
 	}
 	if (sp->hasdrop) { sp->drop = sp->blob + pos; pos += sp->Pall; }
 	if (pos != L) return 198;

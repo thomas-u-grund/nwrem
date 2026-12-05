@@ -27,6 +27,7 @@ program nwrem, eclass
 		OTPSND ITPSND OSPSND ISPSND FESND FEREC FEINT PSABBA PSABBY PSABXA PSABXB PSABXY PSABAY ///
 		INERTIA RECIPROCITY INDEGSENDER INDEGRECEIVER OUTDEGSENDER OUTDEGRECEIVER TOTALDEGSENDER TOTALDEGRECEIVER OTP ITP OSP ISP ///
 		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
+		TVID(varname) TVTIME(varname numeric) TVSEND(varlist numeric) TVRECEIVE(varlist numeric) TVSAME(varlist numeric) TVDIFFERENCE(varlist numeric) TVSIGNEDDIFFERENCE(varlist numeric) TVAVERAGE(varlist numeric) TVMINIMUM(varlist numeric) TVMAXIMUM(varlist numeric) ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
@@ -163,12 +164,13 @@ program nwrem, eclass
 	// extended effects: the tie statistics of the R package remstats for directed events (history of weighted event counts,
 	// recency); the memory (memory(), memvalue()), the scaling and unique apply to all of them. They are evaluated by the dense
 	// evaluator of the plugin and come after the effects above in the coefficient table.
-	local __nwrem_xnames "inertia reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp osp isp recencycontinue recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver baseline"
+	local __nwrem_xnames "inertia reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp osp isp recencycontinue recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver baseline tvsend tvreceive tvsame tvdifference tvsigneddifference tvaverage tvminimum tvmaximum"
 	local __nwrem_xlabs ""
 	local __nwrem_xflags ""
 	local __nwrem_xscal ""
 	local __nwrem_xuniq ""
 	local __nwrem_nx = 0
+	local __nwrem_tvvars ""
 	local __nwrem_xq = 0
 	// scaling(none|prop|std) for all of them, or scaling(inertia=prop outdegsender=std ...) effect by effect (the others: none)
 	local __nwrem_scalall "none"
@@ -239,14 +241,20 @@ program nwrem, eclass
 	}
 	local __nwrem_mmode = cond("`__nwrem_memmode'" == "full", 0, cond("`__nwrem_memmode'" == "window", 1, cond("`__nwrem_memmode'" == "decay", 2, 3)))
 	foreach __nwrem_xe of local __nwrem_xnames {
-		local __nwrem_xfl = ("``__nwrem_xe''" != "")
+		local __nwrem_xfl : word count ``__nwrem_xe''
 		local __nwrem_xflags "`__nwrem_xflags'`=cond(`__nwrem_xq' > 0, ",", "")'`__nwrem_xfl'"
 		local __nwrem_xsc = 0
 		local __nwrem_xun = 0
 		local __nwrem_scal = cond("`__nwrem_sc_`__nwrem_xe''" != "", "`__nwrem_sc_`__nwrem_xe''", "`__nwrem_scalall'")
 		if `__nwrem_xfl' {
-			local __nwrem_nx = `__nwrem_nx' + 1
-			local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_xe'"
+			local __nwrem_nx = `__nwrem_nx' + `__nwrem_xfl'
+			if `__nwrem_xq' >= 18 {
+				foreach __nwrem_xv of local `__nwrem_xe' {
+					local __nwrem_xlabs "`__nwrem_xlabs' `=substr("`__nwrem_xe'_`__nwrem_xv'", 1, 32)'"
+					local __nwrem_tvvars "`__nwrem_tvvars' `__nwrem_xv'"
+				}
+			}
+			else local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_xe'"
 			if `__nwrem_xq' <= 7 local __nwrem_xsc = cond("`__nwrem_scal'" == "prop", 1, cond("`__nwrem_scal'" == "std", 2, 0))
 			else if `__nwrem_xq' <= 11 {
 				if "`__nwrem_scal'" == "prop" {
@@ -255,6 +263,13 @@ program nwrem, eclass
 				}
 				local __nwrem_xsc = cond("`__nwrem_scal'" == "std", 2, 0)
 				local __nwrem_xun = ("`unique'" != "")
+			}
+			else if `__nwrem_xq' >= 18 {
+				if "`__nwrem_scal'" == "prop" {
+					di as error "{p 0 0 2}scaling(prop) is not defined for {bf:`__nwrem_xe'}; use scaling(none) or scaling(std).{p_end}"
+					error 198
+				}
+				local __nwrem_xsc = cond("`__nwrem_scal'" == "std", 2, 0)
 			}
 			else {
 				if "`__nwrem_scal'" != "none" & `__nwrem_xfl' {
@@ -276,6 +291,16 @@ program nwrem, eclass
 		error 198
 	}
 	local __nwrem_nactive = `__nwrem_nactive' + `__nwrem_nx'
+	if `"`tvsend'`tvreceive'`tvsame'`tvdifference'`tvsigneddifference'`tvaverage'`tvminimum'`tvmaximum'"' != "" {
+		if "`tvid'" == "" | "`tvtime'" == "" {
+			di as error "{p 0 0 2}the time-varying covariates need {bf:tvid()} (the actor of each row) and {bf:tvtime()} (the time from which the value holds).{p_end}"
+			error 198
+		}
+	}
+	else if `"`tvid'`tvtime'"' != "" {
+		di as error "{p 0 0 2}tvid() and tvtime() belong to {bf:tvsend()}, {bf:tvreceive()}, {bf:tvsame()}, {bf:tvdifference()}, {bf:tvsigneddifference()}, {bf:tvaverage()}, {bf:tvminimum()} and {bf:tvmaximum()}.{p_end}"
+		error 198
+	}
 	local __nwrem_extset "REM_EXT = J(1, 0, .)"
 	if `__nwrem_nx' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag')"
 	if `__nwrem_nactive' == 0 {
@@ -484,6 +509,29 @@ program nwrem, eclass
 	// diagnostics at the stored coefficients (matrix __nwrem_dgb) instead of fitting; # is the size of the top-k set. The results
 	// are left in the matrices __nwrem_dgdg, __nwrem_dgact and the scalars __nwrem_dgfinal, __nwrem_dgncond; e() is not touched.
 	mata: `__nwrem_extset'
+	capture mata: mata drop REM_TVA REM_TVT REM_TVV
+	if `"`__nwrem_tvvars'"' != "" {
+		unw_defs
+		foreach __nwrem_xv of local __nwrem_tvvars {
+			quietly count if missing(`__nwrem_xv')
+			if r(N) > 0 {
+				di as error "{p 0 0 2}the time-varying covariate `__nwrem_xv' has `r(N)' missing value(s); every row needs a value.{p_end}"
+				error 416
+			}
+		}
+		quietly count if missing(`tvtime') | missing(`tvid')
+		if r(N) > 0 {
+			di as error "{p 0 0 2}tvid() and tvtime() have `r(N)' missing value(s).{p_end}"
+			error 416
+		}
+		capture noisily mata: REM_TVA = rem_tv_actor(`netobj'->get_nodenames(), "`tvid'")
+		if _rc {
+			capture mata: mata drop REM_TVA
+			exit 198
+		}
+		mata: REM_TVT = st_data(., "`tvtime'")
+		mata: REM_TVV = st_data(., "`__nwrem_tvvars'")
+	}
 	if `"`nwxdiag'"' != "" {
 		local __nwrem_frame = c(frame)
 		capture noisily mata: RemDiag(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', 0, 0, 100, 4), st_matrix("__nwrem_dgb"), `nwxdiag', "__nwrem_dg")
@@ -492,6 +540,7 @@ program nwrem, eclass
 		capture frame drop __nwrem_native
 		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 		capture mata: REM_EXT = J(1, 0, .)
+		capture mata: mata drop REM_TVA REM_TVT REM_TVV
 		exit `__nwrem_rc'
 	}
 
@@ -504,6 +553,7 @@ program nwrem, eclass
 	capture frame drop __nwrem_native
 	capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 	capture mata: REM_EXT = J(1, 0, .)
+	capture mata: mata drop REM_TVA REM_TVT REM_TVV
 	if `__nwrem_rc' {
 		capture matrix drop __nwrem_b
 		capture matrix drop __nwrem_V

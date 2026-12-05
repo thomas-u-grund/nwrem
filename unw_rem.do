@@ -162,6 +162,7 @@ class RemNat {
 	real rowvector cg, ckeep
 	real matrix cH
 	real colvector abst  // absolute event times of the sorted events (needed by the extended effects)
+	real matrix tvm      // values of the time-varying actor covariates at the events: ntv * (m + 1) rows, n columns
 	string scalar origframe
 
 	void open()
@@ -254,11 +255,12 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	// extended effects (remstats statistics): REM_EXT = (memory mode, value 1, value 2, 32 flags, 32 scaling codes, 32 unique flags, 1 = actual event times for the memory with the ordinal likelihood)
 	nx = 0
 	if (cols(REM_EXT) == 100) {
-		nx = sum(REM_EXT[4..35] :!= 0)
+		nx = sum(REM_EXT[4..35])
 		if (nx > 0) {
 			if (rows(abst) != nev) _error("nwrem: the extended effects need the event times (internal error).")
 			hdr[49..51] = REM_EXT[1..3]
 			hdr[52] = 1
+			hdr[53] = sum(REM_EXT[22..29])
 			hdr[57..88] = REM_EXT[4..35]
 			hdr[89..120] = REM_EXT[36..67]
 			hdr[121..152] = REM_EXT[68..99]
@@ -266,6 +268,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
 	if (nx > 0) blob0 = blob0 \ abst
+	if (nx > 0) if (hdr[53] > 0) blob0 = blob0 \ vec(tvm')
 	if (ncs > 0) blob0 = blob0 \ vec(CS')
 	if (ncr > 0) blob0 = blob0 \ vec(CR')
 	if (nci > 0) blob0 = blob0 \ vec(CI')
@@ -585,6 +588,65 @@ real scalar rem_nat_optimize(pointer(class RemNat scalar) scalar pN, real rowvec
 	return(1)
 }
 
+// the actor (1..n) of each row of the long dataset of the time-varying covariates: by node label (string or numeric variable)
+real colvector rem_tv_actor(string vector nodenames, string scalar idvar)
+{
+	string colvector lab
+	real colvector a
+	real scalar k, bad
+
+	if (st_isstrvar(idvar)) lab = st_sdata(., idvar)
+	else lab = strofreal(st_data(., idvar), "%18.0g")
+	a = J(rows(lab), 1, 0)
+	for (k = 1; k <= length(nodenames); k++) a = a + k * (lab :== nodenames[k])
+	bad = sum(a :== 0)
+	if (bad > 0) {
+		errprintf("{p 0 0 2}nwrem: %s row(s) of the time-varying covariates have an actor in %s that is not an actor of the network (first: %s).{p_end}\n", strofreal(bad), idvar, lab[selectindex(a :== 0)[1]])
+		exit(198)
+	}
+	return(a)
+}
+
+// values of the time-varying actor covariates at the events of the sorted sequence (times tt) and at the end of the observation
+// (last + dtc): the value of the last row of an actor with time <= the time of the event; with the ordinal likelihood the time of an event is its
+// number (as remstats), with the waiting-time likelihood the event time
+real matrix rem_tv_build(real colvector tt, real scalar dtc, real scalar n)
+{
+	external real colvector REM_TVA, REM_TVT
+	external real matrix REM_TVV
+	real colvector tev, idx, o, ta
+	real matrix va, res
+	real scalar m, a, i, p, c, ntv
+
+	m = rows(tt)
+	tev = tt \ (tt[m] + dtc)
+	ntv = cols(REM_TVV)
+	res = J(ntv * (m + 1), n, .)
+	for (a = 1; a <= n; a++) {
+		idx = selectindex(REM_TVA :== a)
+		if (rows(idx) == 0) {
+			errprintf("{p 0 0 2}nwrem: the time-varying covariates have no row for actor %s.{p_end}\n", strofreal(a))
+			exit(459)
+		}
+		o = order(REM_TVT[idx], 1)
+		ta = REM_TVT[idx[o]]
+		va = REM_TVV[idx[o], .]
+		p = 0
+		for (i = 1; i <= m + 1; i++) {
+			while (p < rows(ta)) {
+				if (ta[p + 1] <= tev[i]) p++
+				else break
+			}
+			if (p == 0) {
+				errprintf("{p 0 0 2}nwrem: actor %s has no value of the time-varying covariates at or before the time of event %s.{p_end}\n", strofreal(a), strofreal(i))
+				exit(459)
+			}
+			for (c = 1; c <= ntv; c++) res[(c - 1) * (m + 1) + i, a] = va[p, c]
+		}
+	}
+	return(res)
+}
+
 // the time that memory and recency effects use: the event times (waiting-time likelihood, or REM_EXT's last cell = 1) or the order of the events
 real colvector rem_ext_time(real colvector tt, real scalar interval)
 {
@@ -614,7 +676,7 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 	real colvector lo, hi
 	external real rowvector REM_EXT
 
-	if (sum(active) == 0 & !(cols(REM_EXT) == 100 ? sum(REM_EXT[4..35] :!= 0) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
+	if (sum(active) == 0 & !(cols(REM_EXT) == 100 ? sum(REM_EXT[4..35]) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
 	ev = rem_sorted_events(eventmat)
 	nev = rows(ev)
 	if (ncond < 0 | ncond >= nev | ncond != floor(ncond)) {
@@ -691,6 +753,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 		real colvector entry, real colvector exit, real rowvector opts, string scalar pfx)
 {
 	class RemNat scalar NT
+	external real rowvector REM_EXT
 	real matrix ev, V, win, Vfull
 	real rowvector dropped, bfull, theta_hat
 	real colvector kp, tt, lo, hi, idx
@@ -707,6 +770,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
+	if (cols(REM_EXT) == 100) if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	NT.prior = opts[5]
 	NT.pmean = opts[6]
@@ -781,6 +845,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 		real colvector entry, real colvector exit, real rowvector opts, real rowvector b, real scalar topk, string scalar pfx)
 {
 	class RemNat scalar NT
+	external real rowvector REM_EXT
 	real matrix ev, win, dg, act
 	real colvector tt, res, os, orr
 	real scalar nev, interval, ncond, start, endt, dtc, k, tot, rc, ll
@@ -796,6 +861,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
+	if (cols(REM_EXT) == 100) if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	if (cols(b) != NT.Pall) {
 		NT.close()

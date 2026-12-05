@@ -82,4 +82,28 @@ capture nwrem ev, nodsnd unique
 assert _rc == 198
 capture nwrem ev, nodsnd scaling(std)
 assert _rc == 198
+
+* time-varying actor covariates (long dataset: actor, time from which the value holds, values), as send(), receive(), same(), ...
+* of remstats with attr_actors; the value at the time of the event is the last one at or before it
+import delimited using "dev/rem_remstats_attributes.csv", clear
+gen str3 actor = "n" + string(id)
+nwrem ev, tvsend(x) tvreceive(x) tvid(actor) tvtime(time) condition(1)
+chk 1e-4 -404.2345031821 tvsend_x -0.0943663084 tvreceive_x -0.0369961364
+di "PASS time-varying send, receive"
+nwrem ev, tvsame(z) tvdifference(x) inertia tvid(actor) tvtime(time) condition(1)
+chk 1e-4 -402.7637102281 tvdifference_x 0.2067725778 inertia -0.0614967495
+di "PASS time-varying difference"
+nwrem ev, tvaverage(x) tvminimum(z) tvmaximum(z) tvid(actor) tvtime(time) condition(1)
+chk 1e-4 -403.5818626677 tvaverage_x -0.1463948387 tvminimum_z 0.1168579088 tvmaximum_z -0.0467209954
+di "PASS time-varying average, minimum, maximum"
+nwrem ev, tvsend(x) tvsigneddifference(z) tvid(actor) tvtime(time) condition(1) scaling(tvsend=std)
+chk 1e-4 -403.9144638213 tvsend_x -0.0525441143 tvsigneddifference_z 0.0470769777
+di "PASS time-varying scaling, signed difference"
+capture nwrem ev, tvsend(x) condition(1)
+assert _rc == 198
+capture nwrem ev, tvsend(x) tvid(actor) tvtime(time) scaling(prop)
+assert _rc == 198
+replace x = . in 2
+capture nwrem ev, tvsend(x) tvid(actor) tvtime(time)
+assert _rc == 416
 di "PASS nwrem remstats effects"
