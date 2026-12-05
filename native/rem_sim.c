@@ -655,6 +655,15 @@ static void excl_sum(const double *x, double *out, nwint n) {
    most likely dyads; then n expected sender counts, n expected receiver counts. DG_v, DG_w: n*n scratch. */
 static double *DG_out = NULL, *DG_v = NULL, *DG_w = NULL, *DG_res = NULL;   /* DG_res: per event P residuals (observed minus expected statistic) and P variances */
 static int DG_k = 1;
+/* simulation (code 42): the events from index SIM_n0 on are drawn from the model (written into the blob) instead of read from it */
+static int SIM_on = 0, SIM_n0 = 0;
+static uint64_t SIM_z = 0;
+static double sim_u01(void) {
+	uint64_t u;
+	SIM_z += 0x9E3779B97F4A7C15ULL; u = SIM_z;
+	u = (u ^ (u >> 30)) * 0xBF58476D1CE4E5B9ULL; u = (u ^ (u >> 27)) * 0x94D049BB133111EBULL; u ^= u >> 31;
+	return ((double)(u >> 11) + 0.5) / 9007199254740992.0;
+}
 
 static int cmp_desc(const void *x, const void *y) {
 	double a = *(const double *)x, b = *(const double *)y;
@@ -808,7 +817,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				actS[j] = (char)(!sp->haswin || (idx >= sp->lo[j] && idx <= sp->hi[j]));
 			}
 			if (nD > 0) {
-				double tcur = isev ? sp->abst[i] : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
+				double tcur = isev ? ((SIM_on && interval && i >= SIM_n0 && i > 0) ? sp->abst[i - 1] : sp->abst[i]) : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
 				ext_advance(&ex, sp, i, tcur);
 				for (dpos = 0; dpos < nD; dpos++) {
 					int pp = dpar[dpos], qx = sp->par[pp].eff - XE0;
@@ -831,6 +840,70 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				if (fesnd[j] >= 0) a[j] += theta[fesnd[j]];
 				if (feint[j] >= 0) { a[j] += theta[feint[j]]; b[j] += theta[feint[j]]; }
 				if (ferec[j] >= 0) b[j] += theta[ferec[j]];
+			}
+			if (SIM_on && isev && i >= SIM_n0) {
+				/* draw the event i from the model: the probability of the dyad (j,k) is proportional to exp(linear predictor) */
+				double mxv = -1e308, Zs = 0.0, us, cum = 0.0;
+				nwint pj = 0, pk = 0;
+				int found = 0;
+				for (j = 0; j < n; j++) {
+					if (!actS[j]) continue;
+					for (k = 0; k < n; k++) {
+						double v;
+						int32_t ps;
+						if (j == k || !actS[k]) continue;
+						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
+						ps = st.pidx ? st.pidx[j * n + k] : -1;
+						if (ps >= 0 && st.row[j].excl[ps]) continue;
+						v = a[j] + b[k];
+						if (ps >= 0) v += st.row[j].sig[ps];
+						if (nD > 0) v += dsum[j * n + k];
+						if (v > mxv) mxv = v;
+					}
+				}
+				if (mxv < -1e307) { rc = 2; goto done; }
+				for (j = 0; j < n; j++) {
+					if (!actS[j]) continue;
+					for (k = 0; k < n; k++) {
+						double v;
+						int32_t ps;
+						if (j == k || !actS[k]) continue;
+						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
+						ps = st.pidx ? st.pidx[j * n + k] : -1;
+						if (ps >= 0 && st.row[j].excl[ps]) continue;
+						v = a[j] + b[k];
+						if (ps >= 0) v += st.row[j].sig[ps];
+						if (nD > 0) v += dsum[j * n + k];
+						Zs += exp(v - mxv);
+					}
+				}
+				us = sim_u01() * Zs;
+				for (j = 0; j < n && !found; j++) {
+					if (!actS[j]) continue;
+					for (k = 0; k < n; k++) {
+						double v;
+						int32_t ps;
+						if (j == k || !actS[k]) continue;
+						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
+						ps = st.pidx ? st.pidx[j * n + k] : -1;
+						if (ps >= 0 && st.row[j].excl[ps]) continue;
+						v = a[j] + b[k];
+						if (ps >= 0) v += st.row[j].sig[ps];
+						if (nD > 0) v += dsum[j * n + k];
+						cum += exp(v - mxv);
+						pj = j; pk = k;
+						if (cum >= us) { found = 1; break; }
+					}
+				}
+				s = pj; r = pk;
+				((double *)sp->ev)[3 * i] = (double)(s + 1);
+				((double *)sp->ev)[3 * i + 1] = (double)(r + 1);
+				if (interval) {
+					double wt = -log(sim_u01()) / (Zs * exp(mxv));
+					((double *)sp->ev)[3 * i + 2] = wt;
+					dt = wt;
+					if (sp->hast && i > 0) ((double *)sp->abst)[i] = sp->abst[i - 1] + wt;
+				}
 			}
 			/* the realised dyad */
 			if (isev) {
@@ -1293,7 +1366,7 @@ STDLL stata_call(int argc, char *argv[]) {
 		SF_vstore(2, 1, 1.0);
 		return 0;
 	}
-	if (code != 20 && code != 21 && code != 22 && code != 30 && code != 40) {
+	if (code != 20 && code != 21 && code != 22 && code != 30 && code != 40 && code != 42) {
 #else
 	if (code != 20 && code != 21 && code != 22 && code != 30) {
 #endif
@@ -1319,6 +1392,10 @@ STDLL stata_call(int argc, char *argv[]) {
 		if (!t) { free(argbuf); free(theta); free(g); free(H); free(Exx); return 198; }
 		theta[k] = atof(t);
 	}
+	{
+		char *tseed = strtok(NULL, " \t");
+		SIM_z = tseed ? (uint64_t)(atof(tseed)) * 0x2545F4914F6CDD1DULL + 12345ULL : 12345ULL;
+	}
 	free(argbuf);
 
 	rc = spec_read(&sp, L);
@@ -1330,6 +1407,25 @@ STDLL stata_call(int argc, char *argv[]) {
 		todo = 2;
 	}
 	if (rc == 0 && sp.P != Pt) { SF_error("rem_sim: parameter count does not match the model\n"); rc = 198; }
+	if (rc == 0 && code == 42) {
+		/* simulation: events SIM_n0 .. m-1 are drawn from the model at theta (todo = number of events kept from the data) */
+		size_t q, mm = (size_t)sp.m;
+		sp.blob = sp.blob;
+		SIM_on = 1; SIM_n0 = todo < 0 ? 0 : (todo > (int)sp.m ? (int)sp.m : todo);
+		rc = run(&sp, theta, 0, 1, 0, &ll, g, H, Exx);
+		SIM_on = 0;
+		if (rc == 0) {
+			SF_vstore(2, 1, ll);
+			for (q = 0; q < mm; q++) {
+				SF_vstore(2, (ST_int)(2 + 3 * q), sp.ev[3 * q]);
+				SF_vstore(2, (ST_int)(3 + 3 * q), sp.ev[3 * q + 1]);
+				SF_vstore(2, (ST_int)(4 + 3 * q), sp.ev[3 * q + 2]);
+			}
+		}
+		free(sp.blob); free(sp.pall); free(sp.par); free(sp.extq); free(sp.extc);
+		free(theta); free(g); free(H); free(Exx);
+		return rc;
+	}
 	if (rc == 0 && code == 40) {
 		/* diagnostics: dense evaluation at theta; todo carries k (the top-k of the hit measure) */
 		size_t nn = (size_t)sp.n * (size_t)sp.n, tot = 6 * ((size_t)sp.m + 1) + 2 * (size_t)sp.n + 2 * (size_t)sp.P * (size_t)sp.m, q;

@@ -27,6 +27,9 @@ program nwrem_estat, rclass
 	else if `len' >= 1 & "`subcmd'" == substr("time", 1, `len') {
 		_nwrem_estat_time `rest'
 	}
+	else if `len' >= 3 & "`subcmd'" == substr("simulate", 1, `len') {
+		_nwrem_estat_simulate `rest'
+	}
 	else if `len' >= 3 & "`subcmd'" == substr("residuals", 1, `len') {
 		_nwrem_estat_residuals `rest'
 	}
@@ -575,4 +578,45 @@ program _nwrem_estat_residuals, rclass
 		_nw_gfinish save, name(`gname') saving(`"`gsv'"') export(`"`gex'"')
 	}
 	_nwrem_diagclean
+end
+
+
+* ---------------------------------------------------------------------------------------------------------------------
+* estat simulate: event sequences from the fitted model. Each of nsim sequences keeps the first nstart events of the data and draws
+* the others from the model (the probability of a dyad is proportional to exp of its linear predictor given the events so far;
+* with interval the time to the next event is exponential with the summed rate). The result is the frame given in frame()
+* (rep, sender, receiver, time).
+capture program drop _nwrem_estat_simulate
+program _nwrem_estat_simulate, rclass
+	syntax [, NSIM(integer 1) NSTART(integer 1) SEED(integer 1) FRAME(name)]
+	if "`frame'" == "" local frame nwrem_sim
+	if `nsim' < 1 {
+		di as error "nsim() must be a positive integer"
+		exit 198
+	}
+	local cl `"`e(cmdline)'"'
+	if `"`cl'"' == "" {
+		di as error "{p 0 0 2}the estimation results do not carry the command line (they come from an older version of nwrem); fit the model again.{p_end}"
+		exit 498
+	}
+	capture frame drop __nwrem_smsim
+	tempname bsave
+	matrix `bsave' = e(b)
+	matrix __nwrem_dgb = `bsave'
+	if strpos(`"`cl'"', ",") == 0 local cl `"`cl' , nwxsim(`nsim', `nstart', `seed')"'
+	else local cl `"`cl' nwxsim(`nsim', `nstart', `seed')"'
+	capture noisily `cl'
+	local rc = _rc
+	capture matrix drop __nwrem_dgb
+	if `rc' {
+		capture frame drop __nwrem_smsim
+		exit `rc'
+	}
+	capture frame drop `frame'
+	frame rename __nwrem_smsim `frame'
+	quietly frame `frame': count
+	di as text "{p 0 0 2}Simulated " as result `nsim' as text " sequence(s) of " as result `=r(N) / `nsim'' as text " events after the first " as result `nstart' as text " events of the data; frame {bf:`frame'} holds rep, sender, receiver and time.{p_end}"
+	return scalar nsim = `nsim'
+	return scalar nstart = `nstart'
+	return local frame "`frame'"
 end

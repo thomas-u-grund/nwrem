@@ -39,6 +39,7 @@ capture mata: mata drop rem_nat_prior()
 capture mata: mata drop rem_event_dt()
 capture mata: mata drop rem_us_build()
 capture mata: mata drop rem_bayes()
+capture mata: mata drop RemSim()
 capture mata: mata drop RemFitX()
 capture mata: mata drop rem_nat_optimize()
 capture mata: mata drop RemFitMulti()
@@ -1113,6 +1114,90 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	st_numscalar(pfx + "final", interval ? res[1 + 6 * nev + 5] : 0)
 	st_numscalar(pfx + "ncond", ncond)
 	st_numscalar(pfx + "ll", ll)
+}
+
+/*
+	RemSim() -- simulation of event sequences from a fitted model (nwrem's estat simulate). The arguments of RemFitX() (the model is
+	set up exactly as for the fit), the coefficient vector b, sm = (number of sequences, number of events taken from the data, seed),
+	the node names. Each sequence keeps the first sm[2] events of the data and replaces the following events by draws from the model
+	(the probability of a dyad is proportional to exp of its linear predictor given the events so far; with the waiting-time
+	likelihood the time to the next event is exponential with the summed rate). Result: frame pfx+"sim" with rep, sender, receiver,
+	time (node names; the event number with the ordinal likelihood).
+*/
+void RemSim(real matrix eventmat, real scalar n, real rowvector active,
+		real matrix CS, real matrix CR, real matrix CI, real matrix CE, real matrix mask,
+		real colvector entry, real colvector exit, real rowvector opts, real rowvector b, real rowvector sm,
+		string rowvector nodenames, string scalar pfx)
+{
+	class RemNat scalar NT
+	external real rowvector REM_EXT
+	real matrix ev, win, out, ev3
+	real colvector tt, res, tim
+	real scalar nev, interval, ncond, start, endt, dtc, k, rc, rep, nsim, nstart, seed
+	string scalar argstr, frm
+	string colvector snd, rcv
+
+	interval = opts[1]
+	ncond = opts[2]
+	start = opts[3]
+	endt = opts[4]
+	nsim = sm[1]
+	nstart = sm[2]
+	seed = sm[3]
+	rem_prep(eventmat, n, active, mask, entry, exit, interval, ncond, start, endt, ev, win, dtc, tt)
+	nev = rows(ev)
+	if (nstart < 0 | nstart >= nev | nstart != floor(nstart)) {
+		errprintf("{p 0 0 2}nwrem: nstart() must be an integer from 0 to the number of events minus one (%s).{p_end}\n", strofreal(nev - 1))
+		exit(198)
+	}
+	if (interval & nstart < 1) {
+		errprintf("{p 0 0 2}nwrem: with the waiting-time likelihood nstart() must be at least 1 (the first event of the data gives the start of the clock).{p_end}\n")
+		exit(198)
+	}
+	NT = RemNat()
+	NT.open()
+	NT.abst = rem_ext_time(tt, interval)
+	if (cols(REM_EXT) == 104) {
+		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
+		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
+	}
+	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
+	if (cols(b) != NT.Pall) {
+		NT.close()
+		errprintf("{p 0 0 2}nwrem: the coefficient vector has %s elements but the model has %s parameters.{p_end}\n", strofreal(cols(b)), strofreal(NT.Pall))
+		exit(503)
+	}
+	out = J(0, 4, .)
+	if (3 * nev + 2 > st_nobs()) st_addobs(3 * nev + 2 - st_nobs())
+	for (rep = 1; rep <= nsim; rep++) {
+		argstr = "42 " + strofreal(NT.L, "%18.0f") + " " + strofreal(nstart) + " " + strofreal(NT.Pall)
+		for (k = 1; k <= NT.Pall; k++) argstr = argstr + " " + strofreal(b[k], "%25.17g")
+		argstr = argstr + " " + strofreal(seed + rep, "%18.0f")
+		rc = _stata("plugin call remnative v1 v2, " + char(34) + argstr + char(34), 1)
+		if (rc != 0) {
+			NT.close()
+			errprintf("{p 0 0 2}nwrem: the simulation failed (the installed plugin may be too old: reinstall the package with {bf:net install nwrem, replace}).{p_end}\n")
+			exit(rc)
+		}
+		res = st_data((1::(1 + 3 * nev)), 2)
+		ev3 = rowshape(res[|2 \ 1 + 3 * nev|], nev)
+		if (interval) tim = start :+ runningsum(ev3[., 3])
+		else tim = (1::nev)
+		out = out \ (J(nev - nstart, 1, rep), ev3[|nstart + 1, 1 \ nev, 2|], tim[|nstart + 1 \ nev|])
+	}
+	NT.close()
+	snd = nodenames'[out[., 2]]
+	rcv = nodenames'[out[., 3]]
+	frm = st_framecurrent()
+	stata("capture frame drop " + pfx + "sim")
+	stata("frame create " + pfx + "sim")
+	st_framecurrent(pfx + "sim")
+	st_addobs(rows(out))
+	st_store(., st_addvar("long", "rep"), out[., 1])
+	st_sstore(., st_addvar("str" + strofreal(max((1, max(strlen(snd))))), "sender"), snd)
+	st_sstore(., st_addvar("str" + strofreal(max((1, max(strlen(rcv))))), "receiver"), rcv)
+	st_store(., st_addvar("double", "time"), out[., 4])
+	st_framecurrent(frm)
 }
 
 /*

@@ -31,7 +31,7 @@ program nwrem, eclass
 		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
-		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
+		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) NWXSIM(string) *]
 	// display options of the coefficient table (ci, level(), noci, nopvalues, cformat(), ...); any other option is
 	// refused here with Stata's usual message
 	local __tabopts `"`options'"'
@@ -641,6 +641,17 @@ program nwrem, eclass
 	if `"`nwxdiag'"' != "" {
 		local __nwrem_frame = c(frame)
 		capture noisily mata: RemDiag(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', 0, 0, 100, 4), st_matrix("__nwrem_dgb"), `nwxdiag', "__nwrem_dg")
+		local __nwrem_rc = _rc
+		if "`c(frame)'" != "`__nwrem_frame'" quietly frame change `__nwrem_frame'
+		capture frame drop __nwrem_native
+		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
+		capture mata: REM_EXT = J(1, 0, .)
+		capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
+		exit `__nwrem_rc'
+	}
+	if `"`nwxsim'"' != "" {
+		local __nwrem_frame = c(frame)
+		capture noisily mata: RemSim(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', 0, 0, 100, 4), st_matrix("__nwrem_dgb"), (`nwxsim'), `netobj'->get_nodenames(), "__nwrem_sm")
 		local __nwrem_rc = _rc
 		if "`c(frame)'" != "`__nwrem_frame'" quietly frame change `__nwrem_frame'
 		capture frame drop __nwrem_native
