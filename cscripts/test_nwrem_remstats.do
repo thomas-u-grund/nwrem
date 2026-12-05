@@ -207,3 +207,26 @@ assert _rc == 198
 capture nwrem ev4, actor(both) inertia
 assert _rc == 198
 di "PASS actor-oriented model"
+
+* undirected events (remstats directed = FALSE): inertia, degreeMin, degreeMax, degreeDiff, totaldegreeDyad, sp
+import delimited using "dev/rem_remstats_events.csv", clear
+nwset sender receiver, eventtime(time) directed name(ev5)
+nwrem ev5, undirected inertia degreemin degreemax condition(1)
+chk 1e-5 -320.5712363561 inertia -0.0822867444 degreemin -0.0710873748 degreemax 0.0205576852
+di "PASS undirected degrees"
+nwrem ev5, undirected inertia totaldegreedyad degreediff condition(1)
+chk 1e-5 -320.5712363560 inertia -0.0822873516 totaldegreedyad -0.0252646074 degreediff 0.0458225898
+nwrem ev5, undirected inertia sp condition(1)
+chk 1e-5 -320.6445426691 inertia -0.1202684223 sp -0.0472410231
+nwrem ev5, undirected inertia sp unique condition(1)
+chk 1e-5 -320.3367192560 inertia -0.0848439301 sp 0.4714896775
+nwrem ev5, undirected inertia degreemin sp memory(decay) memvalue(20) condition(1)
+chk 1e-5 -321.4702479234 inertia -0.1188480514 degreemin -0.0293353658 sp -0.0168809897
+di "PASS undirected sp and totals"
+capture nwrem ev5, undirected reciprocity condition(1)
+assert _rc == 198
+capture nwrem ev5, degreemin condition(1)
+assert _rc == 198
+capture nwrem ev5, undirected nodsnd condition(1)
+assert _rc == 198
+di "PASS undirected events"

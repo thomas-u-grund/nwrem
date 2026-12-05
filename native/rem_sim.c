@@ -94,6 +94,7 @@ typedef int64_t nwint;
 #define XH_HASW 53        /* 1 = a block of m event weights follows the user statistics */
 #define XH_NUS 54         /* number of user statistics (blocks of (m+1) x n x n values after the time-varying covariates) */
 #define XH_NINT 55        /* number of interactions (pairs of extended parameters, after the event weights) */
+#define XH_UNDIR 155      /* 1 = undirected events: the history is symmetric, the risk set holds the pairs j < k */
 #define XH_AOM 154        /* actor-oriented model: 0 = dyad model, 1 = sender stage (the sender is chosen), 2 = receiver stage (the receiver is chosen given the sender) */
 #define XH_SAMP 152       /* sampling of the risk set: number of non-events per event (0 = none), then the seed */
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
@@ -109,7 +110,7 @@ typedef struct {
 	int act[NEFF];
 	int hasmask, haswin, hasdrop;
 	int memmode, hast, ntv, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
-	int hasw, nus, nint, sampnum, aom, nextb, *extq, *extc;
+	int hasw, nus, nint, sampnum, aom, undir, nextb, *extq, *extc;
 	double sampseed;
 	const double *usx, *evw, *intab;   /* nus blocks of (m+1) x n x n; m event weights; 2 * nint ordinals of extended parameters */
 	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
@@ -168,7 +169,7 @@ typedef struct {
    ------------------------------------------------------------------ */
 typedef struct {
 	nwint n, nadd, p1, p2;
-	int mode;
+	int mode, undir;
 	double v1, v2, tH, wsum;
 	double *H, *outd, *ind, *lastd, *lsend, *lrecv, *X, *X2;
 } Ext;
@@ -182,7 +183,7 @@ static int ext_init(Ext *x, const Spec *sp) {
 	nwint n = sp->n, c;
 	size_t nn = (size_t)n * (size_t)n;
 	memset(x, 0, sizeof(Ext));
-	x->n = n; x->mode = sp->memmode; x->v1 = sp->mv1; x->v2 = sp->mv2;
+	x->n = n; x->undir = sp->undir; x->mode = sp->memmode; x->v1 = sp->mv1; x->v2 = sp->mv2;
 	x->H = (double *)calloc(nn, sizeof(double)); x->lastd = (double *)calloc(nn, sizeof(double)); x->X = (double *)calloc(nn, sizeof(double)); x->X2 = (double *)calloc(nn, sizeof(double));
 	x->outd = (double *)calloc((size_t)n, sizeof(double)); x->ind = (double *)calloc((size_t)n, sizeof(double));
 	x->lsend = (double *)calloc((size_t)n, sizeof(double)); x->lrecv = (double *)calloc((size_t)n, sizeof(double));
@@ -193,6 +194,11 @@ static int ext_init(Ext *x, const Spec *sp) {
 }
 
 /* bring H to the events 0 .. i-1 as seen from the event i (time tcur) */
+static void hadd(Ext *x, const Spec *sp, nwint s, nwint r, double w) {
+	x->H[s * x->n + r] += w;
+	if (sp->undir) x->H[r * x->n + s] += w;
+}
+
 static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 	nwint n = x->n, k, j, c;
 	const double *T = sp->abst;
@@ -200,32 +206,33 @@ static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 		nwint s = (nwint)sp->ev[3 * k] - 1, r = (nwint)sp->ev[3 * k + 1] - 1;
 		double wk = sp->evw ? sp->evw[k] : 1.0;
 		x->lastd[s * n + r] = T[k]; x->lsend[s] = T[k]; x->lrecv[r] = T[k];
-		if (x->mode == 0) x->H[s * n + r] += wk;
+		if (sp->undir) { x->lastd[r * n + s] = T[k]; x->lsend[r] = T[k]; x->lrecv[s] = T[k]; }
+		if (x->mode == 0) hadd(x, sp, s, r, wk);
 		else if (x->mode == 2) {
 			if (k > 0) {
 				double f = exp(-(T[k] - x->tH) * 0.6931471805599453 / x->v1);
 				for (c = 0; c < n * n; c++) x->H[c] *= f;
 			}
 			x->tH = T[k];
-			x->H[s * n + r] += wk;
+			hadd(x, sp, s, r, wk);
 		}
-		else if (x->mode == 1) x->H[s * n + r] += wk;
+		else if (x->mode == 1) hadd(x, sp, s, r, wk);
 	}
 	x->nadd = i > x->nadd ? i : x->nadd;
 	if (x->mode == 1) {
 		while (x->p2 < i && T[x->p2] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			x->H[s * n + r] -= (sp->evw ? sp->evw[x->p2] : 1.0); x->p2++;
+			hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0)); x->p2++;
 		}
 	}
 	else if (x->mode == 3) {
 		while (x->p1 < i && T[x->p1] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p1] - 1, r = (nwint)sp->ev[3 * x->p1 + 1] - 1;
-			x->H[s * n + r] += (sp->evw ? sp->evw[x->p1] : 1.0); x->p1++;
+			hadd(x, sp, s, r, (sp->evw ? sp->evw[x->p1] : 1.0)); x->p1++;
 		}
 		while (x->p2 < x->p1 && T[x->p2] < tcur - x->v2) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			x->H[s * n + r] -= (sp->evw ? sp->evw[x->p2] : 1.0); x->p2++;
+			hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0)); x->p2++;
 		}
 	}
 	x->wsum = 0.0;
@@ -283,7 +290,11 @@ static void ext_fill(Ext *x, int q, int scal, int uniq, double tcur, const State
 	double *X = x->X, w = x->wsum, fb = 1.0 / (double)(n - 1);
 	for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
 		double v = 0.0;
-		if (j != k) switch (q) {
+		if (j != k && x->undir && q >= 2 && q <= 5) {
+			double dj = x->outd[j], dk = x->outd[k];
+			v = q == 2 ? (dj < dk ? dj : dk) : (q == 3 ? (dj > dk ? dj : dk) : (q == 4 ? fabs(dj - dk) : dj + dk));
+		}
+		else if (j != k) switch (q) {
 		case 0: v = x->H[j * n + k]; if (scal == 1) v = x->outd[j] > 0.0 ? v / x->outd[j] : fb; break;
 		case 1: v = x->H[k * n + j]; if (scal == 1) v = x->ind[j] > 0.0 ? v / x->ind[j] : fb; break;
 		case 2: v = x->ind[j]; if (scal == 1) v = w > 0.0 ? v / w : 0.0; break;
@@ -781,6 +792,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			if (isev) { s = (nwint)sp->ev[3 * i] - 1; r = (nwint)sp->ev[3 * i + 1] - 1; dt = sp->ev[3 * i + 2]; }
 			else dt = sp->dtc;
 			(void)ja;
+			if (sp->undir && isev && s > r) { nwint tq = s; s = r; r = tq; }
 			if (sp->aom == 1 && isev) { rreal = r; r = (s == 0) ? 1 : 0; }
 			if (needshare) {
 				for (j = 0; j < n; j++) {
@@ -853,7 +865,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					for (k = 0; k < n; k++) {
 						double v;
 						int32_t ps;
-						if (j == k || !actS[k]) continue;
+						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
@@ -869,7 +881,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					for (k = 0; k < n; k++) {
 						double v;
 						int32_t ps;
-						if (j == k || !actS[k]) continue;
+						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
@@ -885,7 +897,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					for (k = 0; k < n; k++) {
 						double v;
 						int32_t ps;
-						if (j == k || !actS[k]) continue;
+						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
@@ -1060,7 +1072,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						if (!actS[j]) continue;
 						for (k = 0; k < n; k++) {
 							int32_t ps2;
-							if (j == k || !actS[k] || (j == s && k == r)) continue;
+							if (j == k || !actS[k] || (j == s && k == r) || (sp->undir && k < j)) continue;
 							ps2 = st.pidx ? st.pidx[j * n + k] : -1;
 							if (ps2 >= 0 && st.row[j].excl[ps2]) continue;
 							scand[nc++] = (int32_t)(j * n + k);
@@ -1091,6 +1103,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						if (j == k || !actS[k]) continue;
 						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
 						if (sp->aom == 2 && isev && j != s) continue;
+						if (sp->undir && k < j) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
@@ -1111,6 +1124,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						if (j == k || !actS[k]) continue;
 						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
 						if (sp->aom == 2 && isev && j != s) continue;
+						if (sp->undir && k < j) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
@@ -1269,7 +1283,7 @@ static int spec_read(Spec *sp, nwint L) {
 	}
 	sp->ntv = (int)sp->blob[XH_NTV];
 	sp->hasw = (int)sp->blob[XH_HASW]; sp->nus = (int)sp->blob[XH_NUS]; sp->nint = (int)sp->blob[XH_NINT];
-	sp->aom = (int)sp->blob[XH_AOM]; sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
+	sp->aom = (int)sp->blob[XH_AOM]; sp->undir = (int)sp->blob[XH_UNDIR]; sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
 	sp->extq = NULL; sp->extc = NULL;
 	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0 || sp->aom < 0 || sp->aom > 2) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;

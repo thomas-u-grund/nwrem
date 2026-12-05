@@ -28,7 +28,7 @@ program nwrem, eclass
 		INERTIA RECIPROCITY INDEGSENDER INDEGRECEIVER OUTDEGSENDER OUTDEGRECEIVER TOTALDEGSENDER TOTALDEGRECEIVER OTP ITP OSP ISP ///
 		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
 		TVID(varname) TVTIME(varname numeric) TVSEND(varlist numeric) TVRECEIVE(varlist numeric) TVSAME(varlist numeric) TVDIFFERENCE(varlist numeric) TVSIGNEDDIFFERENCE(varlist numeric) TVAVERAGE(varlist numeric) TVMINIMUM(varlist numeric) TVMAXIMUM(varlist numeric) ///
-		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ACTOR(string) ///
+		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ACTOR(string) UNDirected DEGREEMIN DEGREEMAX DEGREEDIFF TOTALDEGREEDYAD SP ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) NWXSIM(string) *]
@@ -254,6 +254,41 @@ program nwrem, eclass
 		local __nwrem_tflag = (strlower(`"`memtime'"') == "actual")
 	}
 	local __nwrem_mmode = cond("`__nwrem_memmode'" == "full", 0, cond("`__nwrem_memmode'" == "window", 1, cond("`__nwrem_memmode'" == "decay", 2, 3)))
+	local __nwrem_undir = ("`undirected'" != "")
+	if !`__nwrem_undir' & "`degreemin'`degreemax'`degreediff'`totaldegreedyad'`sp'" != "" {
+		di as error "{p 0 0 2}degreemin, degreemax, degreediff, totaldegreedyad and sp are statistics of undirected events: add the option {bf:undirected}.{p_end}"
+		error 198
+	}
+	if `__nwrem_undir' {
+		if `__nwrem_nactive' > 0 {
+			di as error "{p 0 0 2}undirected events use the extended effects only (the 27 effects of relevent are defined for directed events).{p_end}"
+			error 198
+		}
+		if "`actor'" != "" {
+			di as error "undirected and actor() cannot be combined"
+			error 198
+		}
+		foreach __nwrem_xv in reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp isp osp recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver {
+			if "``__nwrem_xv''" != "" {
+				di as error "{p 0 0 2}{bf:`__nwrem_xv'} is an effect of directed events; undirected events have {bf:inertia}, {bf:degreemin}, {bf:degreemax}, {bf:degreediff}, {bf:totaldegreedyad}, {bf:sp} (with {bf:unique}), {bf:recencycontinue} and {bf:baseline}.{p_end}"
+				error 198
+			}
+		}
+		if `"`scaling'"' != "" & strpos(strlower(`"`scaling'"'), "prop") > 0 {
+			di as error "scaling(prop) is not defined for undirected events"
+			error 198
+		}
+		if "`degreemin'" != "" local indegsender "1"
+		if "`degreemax'" != "" local indegreceiver "1"
+		if "`degreediff'" != "" local outdegsender "1"
+		if "`totaldegreedyad'" != "" local outdegreceiver "1"
+		if "`sp'" != "" local osp "1"
+		local __nwrem_ul_indegsender "degreemin"
+		local __nwrem_ul_indegreceiver "degreemax"
+		local __nwrem_ul_outdegsender "degreediff"
+		local __nwrem_ul_outdegreceiver "totaldegreedyad"
+		local __nwrem_ul_osp "sp"
+	}
 	local xus ""
 	local xint ""
 	local __nwrem_tiecov ""
@@ -312,7 +347,7 @@ program nwrem, eclass
 					local __nwrem_tvvars "`__nwrem_tvvars' `__nwrem_xv'"
 				}
 			}
-			else local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_xe'"
+			else local __nwrem_xlabs "`__nwrem_xlabs' `=cond("`__nwrem_ul_`__nwrem_xe''" != "", "`__nwrem_ul_`__nwrem_xe''", "`__nwrem_xe'")'"
 			if `__nwrem_xq' <= 7 local __nwrem_xsc = cond("`__nwrem_scal'" == "prop", 1, cond("`__nwrem_scal'" == "std", 2, 0))
 			else if `__nwrem_xq' <= 11 {
 				if "`__nwrem_scal'" == "prop" {
@@ -388,7 +423,7 @@ program nwrem, eclass
 		}
 		local __nwrem_aom = cond("`actor'" == "sender", 1, 2)
 	}
-	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag', `__nwrem_evw', `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom')"
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 | `__nwrem_undir' local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag', `__nwrem_evw', `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom', `__nwrem_undir')"
 	if `__nwrem_nactive' == 0 {
 		di as error "{p 0 0 2}nwrem requires at least one effect: {bf:nodsnd} {bf:nidrec} {bf:nidsnd} {bf:nodrec} {bf:ntdegsnd} {bf:ntdegrec} {bf:frpsndsnd} {bf:frrecsnd} {bf:covsnd()} {bf:covrec()} {bf:covint()} {bf:covevent()} {bf:rsndsnd} {bf:rrecsnd} {bf:otpsnd} {bf:itpsnd} {bf:ospsnd} {bf:ispsnd} {bf:fesnd} {bf:ferec} {bf:feint} {bf:psabba} {bf:psabby} {bf:psabxa} {bf:psabxb} {bf:psabxy} {bf:psabay} (see {help nwrem} for what each computes).{p_end}"
 		error 198
@@ -618,9 +653,9 @@ program nwrem, eclass
 		mata: REM_TVT = st_data(., "`tvtime'")
 		mata: REM_TVV = st_data(., "`__nwrem_tvvars'")
 	}
-	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 {
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 | `__nwrem_undir' {
 		if `__nwrem_nx' == 0 {
-			local __nwrem_extset "REM_EXT = (0, 0, 0, J(1, 96, 0), 0, 0, `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom')"
+			local __nwrem_extset "REM_EXT = (0, 0, 0, J(1, 96, 0), 0, 0, `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom', `__nwrem_undir')"
 			mata: `__nwrem_extset'
 		}
 	}
@@ -731,6 +766,10 @@ program nwrem, eclass
 	if `__nwrem_aom' > 0 {
 		ereturn local title "Actor-oriented relational event model, `actor' stage (`__nwrem_lik', `__nwrem_meth')"
 		ereturn local actor "`actor'"
+	}
+	else if `__nwrem_undir' {
+		ereturn local title "Relational event model for undirected events (`__nwrem_lik', `__nwrem_meth')"
+		ereturn local undirected "1"
 	}
 	else ereturn local title "Relational event model (`__nwrem_lik', `__nwrem_meth')"
 	ereturn local lik = cond(`__nwrem_interval', "interval", "ordinal")

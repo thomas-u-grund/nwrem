@@ -88,6 +88,12 @@
 {opt interact:ions(string)}
 {opt evw:eight}
 {opt actor(sender|receiver)}
+{opt und:irected}
+{opt degreemin}
+{opt degreemax}
+{opt degreediff}
+{opt totaldegreedyad}
+{opt sp}
 {opt sampn:um(#)}
 {opt mem:ory(full|window|decay|interval)}
 {opt memv:alue(# [#])}
@@ -177,6 +183,7 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt userstat(namelist)}}user statistics: Mata matrices with one row per event (in time order) and n*n columns (row by row, the cell of sender j and receiver k is column (j-1)*n+k); the statistic at the event (remstats {bf:userStat}). A constant statistic over dyads gives an event covariate, usable in interactions{p_end}
 {synopt:{opt interactions(string)}}products of two coefficients of the extended effects (as named in the table), written {it:a}{bf:*}{it:b}, for example {bf:inertia*tvsend_x}; both main effects must be in the model{p_end}
 {synopt:{opt actor(stage)}}actor-oriented model (remstats {bf:model = "actor"}): {bf:sender} fits the choice of the sender among all actors (or, with {opt interval}, the sender rates) with sender effects ({opt outdegsender}, {opt indegsender}, {opt totaldegsender}, {opt recencysendsender}, {opt recencyreceivesender}, {opt tvsend}, {opt nodsnd}, {opt nidsnd}, ...); {bf:receiver} fits the choice of the receiver given the observed sender with dyad and receiver effects. The two stages are separate fits; the log likelihood of the model is the sum of the two{p_end}
+{synopt:{opt undirected}}undirected events: the risk set holds the pairs of actors; the history is symmetric and the effects are {bf:inertia}, {opt degreemin}, {opt degreemax}, {opt degreediff} (absolute difference), {opt totaldegreedyad}, {opt sp} (shared partners, with {opt unique}), {opt recencycontinue}, {opt baseline} and the covariate effects of the extended family; the effects of the directed events are not allowed{p_end}
 {synopt:{opt evweight}}weights the history by the value of the events (the third variable of {cmd:nwset ... , eventtime()}); remify's weight column{p_end}
 {synopt:{opt sampnum(#)}}case-control sampling of the risk set: each event is compared with the observed dyad and # randomly chosen other dyads, weighted by the risk set size; {opt seed()} fixes the draw. Ordinal likelihood only{p_end}
 {synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
@@ -300,7 +307,7 @@ Two-mode event networks are refused (error 198).
 cancels in the ordinal likelihood's own normalization (as the baseline of a Cox model), so {opt baseline}
 is estimable with the waiting-time likelihood ({opt interval}) only; with the ordinal likelihood it is reported
 as not identified.
-Not implemented: typed events, undirected events.
+Not implemented: typed events (the event data of {cmd:nwset} carry no event type).
 
 {pstd}
 {bf:Waiting-time likelihood.} With {opt interval} the model is the full continuous-time model of Butts (2008): the
@@ -531,6 +538,21 @@ ordered pairs are given explicitly - see the note on symmetry above):{p_end}
 
 	{cmd:. nwrem chat, nodsnd otpsnd}
 	{cmd:. nwrem chat, fesnd}
+
+{pstd}The effects of the R package remstats, with a memory of the last five events and a case-control sample of the risk set, and the two stages of the actor-oriented model:{p_end}
+
+	{cmd:. nwrem chat, inertia reciprocity outdegsender condition(1)}
+	{cmd:. nwrem chat, inertia otp memory(window) memvalue(5) condition(1)}
+	{cmd:. nwrem chat, nodsnd nidrec sampnum(3) condition(1)}
+	{cmd:. nwrem chat, actor(sender) outdegsender indegsender condition(1)}
+	{cmd:. nwrem chat, actor(receiver) inertia reciprocity condition(1)}
+
+{pstd}Posterior draws, Schoenfeld residuals and simulated event sequences of a fitted model:{p_end}
+
+	{cmd:. nwrem chat, inertia reciprocity condition(1) bayes(mcmc) draws(500) burnin(200) priorscale(5)}
+	{cmd:. nwrem chat, inertia reciprocity condition(1)}
+	{cmd:. estat residuals, noplot}
+	{cmd:. estat simulate, nsim(10) nstart(1)}
 
 {pstd}Use the times between the events (the waiting-time likelihood), conditioning on the first five events, with the end of the
 observation at time 12:{p_end}

@@ -258,7 +258,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	hdr[17..43] = active
 	// extended effects (remstats statistics): REM_EXT = (memory mode, value 1, value 2, 32 flags, 32 scaling codes, 32 unique flags, 1 = actual event times for the memory with the ordinal likelihood)
 	nx = 0
-	if (cols(REM_EXT) == 104) {
+	if (cols(REM_EXT) == 105) {
 		nx = sum(REM_EXT[4..35])
 		if (nx > 0) {
 			if (rows(abst) != nev) _error("nwrem: the extended effects need the event times (internal error).")
@@ -273,10 +273,11 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 			hdr[121..152] = REM_EXT[68..99]
 		}
 	}
-	if (cols(REM_EXT) == 104) {
+	if (cols(REM_EXT) == 105) {
 		hdr[153] = REM_EXT[102]
 		hdr[154] = REM_EXT[103]
 		hdr[155] = REM_EXT[104]
+		hdr[156] = REM_EXT[105]
 	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
 	if (nx > 0) blob0 = blob0 \ abst
@@ -719,7 +720,7 @@ real colvector rem_ext_time(real colvector tt, real scalar interval)
 {
 	external real rowvector REM_EXT
 
-	if (cols(REM_EXT) == 104) if (REM_EXT[100] == 0) return(1::rows(tt))
+	if (cols(REM_EXT) == 105) if (REM_EXT[100] == 0) return(1::rows(tt))
 	return(tt)
 }
 
@@ -743,7 +744,7 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 	real colvector lo, hi
 	external real rowvector REM_EXT
 
-	if (sum(active) == 0 & !(cols(REM_EXT) == 104 ? sum(REM_EXT[4..35]) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
+	if (sum(active) == 0 & !(cols(REM_EXT) == 105 ? sum(REM_EXT[4..35]) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
 	ev = rem_sorted_events(eventmat)
 	nev = rows(ev)
 	if (ncond < 0 | ncond >= nev | ncond != floor(ncond)) {
@@ -840,7 +841,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
-	if (cols(REM_EXT) == 104) {
+	if (cols(REM_EXT) == 105) {
 		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
 		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
 	}
@@ -862,7 +863,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 			ll0 = y0
 		}
 	}
-	else if (rows(mask) == 0 & rows(entry) == 0 & !(cols(REM_EXT) == 104 ? REM_EXT[104] > 0 : 0)) {
+	else if (rows(mask) == 0 & rows(entry) == 0 & !(cols(REM_EXT) == 105 ? (REM_EXT[104] > 0 | REM_EXT[105] > 0) : 0)) {
 		ntot = nev
 		ll0 = ln(ntot / (endt - start) / (n * (n - 1))) * (ntot - ncond) - ntot / (endt - start) * (ncond == 0 ? endt - start : endt - tt[ncond])
 	}
@@ -1043,7 +1044,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
-	if (cols(REM_EXT) == 104) {
+	if (cols(REM_EXT) == 105) {
 		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
 		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
 	}
@@ -1158,7 +1159,7 @@ void RemSim(real matrix eventmat, real scalar n, real rowvector active,
 	NT = RemNat()
 	NT.open()
 	NT.abst = rem_ext_time(tt, interval)
-	if (cols(REM_EXT) == 104) {
+	if (cols(REM_EXT) == 105) {
 		if (sum(REM_EXT[22..29]) > 0) NT.tvm = rem_tv_build(rem_ext_time(tt, interval), dtc, n)
 		if (REM_EXT[30] > 0) NT.usm = rem_us_build(rem_ext_time(tt, interval), dtc, n)
 	}
