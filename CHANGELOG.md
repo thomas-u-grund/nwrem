@@ -7,6 +7,7 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Extended effects of the remstats family:** `inertia`, `reciprocity`, `indegsender`, `indegreceiver`, `outdegsender`, `outdegreceiver`, `totaldegsender`, `totaldegreceiver`, `otp`, `itp`, `osp`, `isp` (with `unique`), `recencycontinue`, `recencysendsender`, `recencysendreceiver`, `recencyreceivesender`, `recencyreceivereceiver` and `baseline` (waiting-time likelihood), with `memory(full|window|decay|interval)`, `memvalue()`, `memtime(order|actual)` and `scaling(none|prop|std)` (also per effect). The estimates agree with maximum likelihood on the statistics of remstats 4.1.0 (ordinal and waiting-time likelihood). Plugin protocol 3 (the Mata library and the plugin are rebuilt; install both).
+- **Time-varying actor covariates:** `tvsend()`, `tvreceive()`, `tvsame()`, `tvdifference()`, `tvsigneddifference()`, `tvaverage()`, `tvminimum()`, `tvmaximum()` with `tvid()` and `tvtime()` (a long data set of actor, time and values; as `send`, `receive`, `same`, `difference`, `average`, `minimum`, `maximum` with `attr_actors` of remstats; the event number is the time with the ordinal likelihood).
 - **Pairwise covariates from per-actor variables:** `same()`, `difference()` (absolute difference), `signeddifference()`, `average()`, `minimum()` and `maximum()` build the pair covariate of sender and receiver from a numeric per-actor variable; they are columns of `covevent()` (fits are identical to passing the same matrix as a network). Follows the dyad statistics of remstats.
 
 ### Changed

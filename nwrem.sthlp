@@ -70,6 +70,16 @@
 {opt recencyreceivesender}
 {opt recencyreceivereceiver}
 {opt baseline}
+{opt tvid(varname)}
+{opt tvtime(varname)}
+{opt tvsend(varlist)}
+{opt tvreceive(varlist)}
+{opt tvsame(varlist)}
+{opt tvdifference(varlist)}
+{opt tvsigneddifference(varlist)}
+{opt tvaverage(varlist)}
+{opt tvminimum(varlist)}
+{opt tvmaximum(varlist)}
 {opt mem:ory(full|window|decay|interval)}
 {opt memv:alue(# [#])}
 {opt memt:ime(order|actual)}
@@ -147,6 +157,9 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt recencyreceivesender}}the same with the last time the sender received an event{p_end}
 {synopt:{opt recencyreceivereceiver}}the same with the last time the receiver received an event{p_end}
 {synopt:{opt baseline}}a constant: identified by the waiting-time likelihood ({opt interval}) only{p_end}
+{synopt:{opt tvsend(varlist)}, {opt tvreceive(varlist)}}value of a time-varying actor covariate for the sender, for the receiver{p_end}
+{synopt:{opt tvsame()}, {opt tvdifference()}, {opt tvsigneddifference()}, {opt tvaverage()}, {opt tvminimum()}, {opt tvmaximum()}}pair statistics of a time-varying actor covariate: equal (1/0), absolute difference, sender minus receiver, mean, minimum, maximum{p_end}
+{synopt:{opt tvid(varname)}, {opt tvtime(varname)}}the data set holds one row per actor and time: {opt tvid()} gives the actor (the node name), {opt tvtime()} the time from which the values in the row hold{p_end}
 {synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
 {synopt:{opt memvalue(# [#])}}the window length, the half-life, or the lower and upper limit{p_end}
 {synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the default with {opt interval}){p_end}
@@ -424,6 +437,12 @@ number of events times the square of the number of actors; the two-path effects 
 effects in the coefficient table. The first event of the sequence has all statistics 0; remstats leaves it out, so
 {opt condition(1)} gives the same likelihood. The degree-difference, minimum and maximum effects, {bf:totaldegreeDyad} and
 {bf:sp} of remstats are defined there for undirected events only.
+
+{pstd}
+{bf:Time-varying covariates.} The data in memory is a long data set with one row per actor and change (variables {opt tvid()}, {opt tvtime()} and
+the covariates). At an event the value of an actor is the one of its last row with {opt tvtime()} at or before the time of the event; every
+actor needs a row at or before the first event. With the ordinal likelihood the time of an event is its number in the sequence (as in remstats),
+with {opt interval} its time. {opt scaling(std)} standardises these effects over the risk set; {opt scaling(prop)} is not defined for them.
 
 {marker estat}{...}
 {title:Postestimation: diagnostics and graphs}
