@@ -27,6 +27,9 @@ program nwrem_estat, rclass
 	else if `len' >= 1 & "`subcmd'" == substr("time", 1, `len') {
 		_nwrem_estat_time `rest'
 	}
+	else if `len' >= 3 & "`subcmd'" == substr("residuals", 1, `len') {
+		_nwrem_estat_residuals `rest'
+	}
 	else {
 		// the standard subcommands of estat (vce, summarize, ic) are done by Stata itself
 		estat_default `0'
@@ -72,6 +75,7 @@ program _nwrem_diagrun
 	}
 	capture frame drop __nwrem_dgev
 	capture frame drop __nwrem_dgact
+	capture frame drop __nwrem_dgres
 	tempname bsave
 	matrix `bsave' = e(b)
 	matrix __nwrem_dgb = `bsave'
@@ -92,6 +96,7 @@ capture program drop _nwrem_diagclean
 program _nwrem_diagclean
 	capture frame drop __nwrem_dgev
 	capture frame drop __nwrem_dgact
+	capture frame drop __nwrem_dgres
 	capture scalar drop __nwrem_dgfinal
 	capture scalar drop __nwrem_dgncond
 	capture scalar drop __nwrem_dgll
@@ -469,6 +474,103 @@ program _nwrem_estat_time, rclass
 				`xt' `yt2' `tt' graphregion(color(white)) ///
 				legend(order(1 "observed" 2 "expected under the model") rows(1) position(6)) ///
 				note("Bins hold equally many consecutive events. Extension of nwrem.") `nameopt' `options'
+		}
+		_nw_gfinish save, name(`gname') saving(`"`gsv'"') export(`"`gex'"')
+	}
+	_nwrem_diagclean
+end
+
+
+* ---------------------------------------------------------------------------------------------------------------------
+* estat residuals: Schoenfeld residuals of the fitted model. At every event (not conditioned) the residual of a coefficient is the
+* statistic of the observed dyad minus its expectation over the risk set under the fitted model (the dyads weighted by their
+* probabilities); its variance is the variance of the statistic over the risk set. The standardised residual is their ratio. A
+* trend of the standardised residual over the events means that the effect changes over time (the test is the correlation with
+* the event number, as the correlation test of Schoenfeld residuals of the proportional hazards model).
+capture program drop _nwrem_estat_residuals
+program _nwrem_estat_residuals, rclass
+	syntax [, COEF(string) FRAME(string) NOPlot NAME(string asis) SAVing(string asis) EXPort(string asis) *]
+	_nwrem_gcheck, default(residuals) cmd(estat residuals) `noplot' name(`name') saving(`saving') export(`export') gopts(`"`options'"')
+	local draw = r(draw)
+	local nameopt `"`r(nameopt)'"'
+	local gname `"`r(name)'"'
+	local gsv `"`r(saving)'"'
+	local gex `"`r(export)'"'
+	local names : colnames e(b)
+	local P : word count `names'
+	if `"`coef'"' == "" local coef : word 1 of `names'
+	local cpos : list posof "`coef'" in names
+	if `cpos' == 0 {
+		di as error "coef(): {bf:`coef'} is not a coefficient of the model"
+		exit 198
+	}
+	_nwrem_diagrun 1
+	tempname M
+	matrix `M' = J(`P', 6, .)
+	frame __nwrem_dgev: quietly gen long __rn = _n
+	frame __nwrem_dgres {
+		quietly {
+			gen long __rn = _n
+			frlink 1:1 __rn, frame(__nwrem_dgev)
+			frget time, from(__nwrem_dgev)
+			forvalues k = 1/`P' {
+				gen double z`k' = r`k' / sqrt(v`k') if v`k' > 1e-14 & !missing(r`k')
+				count if !missing(z`k')
+				local nk = r(N)
+				matrix `M'[`k', 1] = `nk'
+				if `nk' > 2 {
+					summarize r`k' if !missing(z`k')
+					matrix `M'[`k', 2] = r(mean)
+					summarize z`k'
+					matrix `M'[`k', 3] = r(sd)
+					correlate z`k' __rn
+					local rho = r(rho)
+					matrix `M'[`k', 4] = `rho'
+					if abs(`rho') < 1 {
+						matrix `M'[`k', 5] = `rho' * sqrt(`nk' - 2) / sqrt(1 - `rho'^2)
+						matrix `M'[`k', 6] = 2 * normal(-abs(`rho' * sqrt(`nk' - 2) / sqrt(1 - `rho'^2)))
+					}
+				}
+			}
+		}
+	}
+	matrix colnames `M' = events mean_resid sd_std corr_event z p
+	matrix rownames `M' = `names'
+	di
+	di as text "{p 0 0 2}Schoenfeld residuals (observed minus expected statistic at each event; an extension of nwrem). z and p test the correlation of the standardised residual with the event number: a trend means that the effect changes over time.{p_end}"
+	di as text "{hline 78}"
+	di as text %-24s "coefficient" _col(26) "events" _col(34) "mean resid" _col(47) "sd (std.)" _col(58) "corr(event)" _col(71) "p"
+	di as text "{hline 78}"
+	forvalues k = 1/`P' {
+		di as text %-24s abbrev("`: word `k' of `names''", 24) as result _col(26) %6.0f `M'[`k', 1] _col(34) %10.4f `M'[`k', 2] _col(47) %9.4f `M'[`k', 3] ///
+			_col(58) %10.4f `M'[`k', 4] _col(69) %7.4f `M'[`k', 6]
+	}
+	di as text "{hline 78}"
+	return matrix table = `M'
+	if `"`frame'"' != "" {
+		capture frame drop `frame'
+		frame __nwrem_dgres: frame copy __nwrem_dgres `frame'
+		frame `frame' {
+			capture drop __rn
+			forvalues k = 1/`P' {
+				local nm = substr(strtoname("`: word `k' of `names''"), 1, 26)
+				rename r`k' res_`nm'
+				rename z`k' std_`nm'
+				drop v`k'
+			}
+		}
+	}
+	if `draw' {
+		_nw_gfinish title "Schoenfeld residuals: `coef'", gopts(`"`options'"')
+		local tt `r(t)'
+		_nw_gfinish blk "Event number", kind(xtitle) gopts(`"`options'"')
+		local xt `r(t)'
+		_nw_gfinish blk "Standardised residual", kind(ytitle) gopts(`"`options'"')
+		local yt2 `r(t)'
+		frame __nwrem_dgres {
+			twoway (scatter z`cpos' __rn, mcolor(navy%60) msymbol(O) msize(small)) (lowess z`cpos' __rn, lcolor(maroon)), ///
+				`xt' `yt2' `tt' graphregion(color(white)) legend(off) yline(0, lpattern(dash) lcolor(gs8)) ///
+				note("Smoother: lowess. Extension of nwrem.") `nameopt' `options'
 		}
 		_nw_gfinish save, name(`gname') saving(`"`gsv'"') export(`"`gex'"')
 	}

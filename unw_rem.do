@@ -1026,7 +1026,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 {
 	class RemNat scalar NT
 	external real rowvector REM_EXT
-	real matrix ev, win, dg, act
+	real matrix ev, win, dg, act, rsd
 	real colvector tt, res, os, orr
 	real scalar nev, interval, ncond, start, endt, dtc, k, tot, rc, ll
 	string scalar argstr, frm
@@ -1058,7 +1058,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 		errprintf("{p 0 0 2}nwrem: the installed plugin is too old for the diagnostics of estat (it has no code 40). Reinstall the package with {bf:net install nwrem, replace}.{p_end}\n")
 		exit(3495)
 	}
-	tot = 6 * (nev + 1) + 2 * n
+	tot = 6 * (nev + 1) + 2 * n + 2 * NT.Pall * nev
 	if (tot + 1 > st_nobs()) st_addobs(tot + 1 - st_nobs())
 	argstr = "40 " + strofreal(NT.L, "%18.0f") + " " + strofreal(topk) + " " + strofreal(NT.Pall)
 	for (k = 1; k <= NT.Pall; k++) argstr = argstr + " " + strofreal(b[k], "%25.17g")
@@ -1094,6 +1094,16 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	st_addobs(nev)
 	vn = ("sender", "receiver", "time", "ngreater", "ntied", "rsize", "logp", "rate", "topm")
 	for (k = 1; k <= 9; k++) st_store(., st_addvar("double", vn[k]), dg[., k])
+	// Schoenfeld residuals: observed minus expected statistic of every parameter at every event, and its variance (the dyads weighted by their probabilities)
+	stata("capture frame drop " + pfx + "res")
+	stata("frame create " + pfx + "res")
+	st_framecurrent(pfx + "res")
+	st_addobs(nev)
+	rsd = rowshape(res[|2 + 6 * (nev + 1) + 2 * n \ 1 + 6 * (nev + 1) + 2 * n + 2 * NT.Pall * nev|], nev)
+	for (k = 1; k <= NT.Pall; k++) {
+		st_store(., st_addvar("double", "r" + strofreal(k)), rsd[., k])
+		st_store(., st_addvar("double", "v" + strofreal(k)), rsd[., NT.Pall + k])
+	}
 	stata("frame create " + pfx + "act")
 	st_framecurrent(pfx + "act")
 	st_addobs(n)

@@ -99,6 +99,10 @@
 {opth risk:set(netname)}
 {opth entry(varname)}
 {opth exit(varname)}
+{opt bayes(mcmc|sir)}
+{opt draws(#)}
+{opt burnin(#)}
+{opt thin(#)}
 {opt postmode}
 {opt priormean(#)}
 {opt priorscale(#)}
@@ -192,6 +196,8 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opth riskset(netname)}}network with the same actors; a tie value of 0 means that the ordered pair can never be an event, any other value that it can; the pairs that are not possible leave the risk set at every event{p_end}
 {synopt:{opth entry(varname)}}per-actor time of entry: before it the actor is not in the risk set (as sender or receiver); missing means present from the start{p_end}
 {synopt:{opth exit(varname)}}per-actor time of exit: after it the actor leaves the risk set; missing means present until the end{p_end}
+{synopt:{opt bayes(method)}}Bayesian estimation around the posterior mode, with the priors of {opt postmode} (options {opt priormean()}, {opt priorscale()}, {opt priordf()}): {bf:mcmc} (random-walk Metropolis; the step size is tuned during the burn-in) or {bf:sir} (sampling importance resampling from a multivariate t at the mode){p_end}
+{synopt:{opt draws(#)}, {opt burnin(#)}, {opt thin(#)}}number of posterior draws (default 2000), burn-in of the chain (500) and thinning (1); {opt seed()} fixes the random numbers. The table shows posterior means and standard deviations; {cmd:e(draws)}, {cmd:e(ci_post)} (2.5% and 97.5% quantiles), {cmd:e(accept)} and {cmd:e(ess)} hold the sample{p_end}
 {synopt:{opt postmode}}posterior mode instead of maximum likelihood: independent Student t priors on all coefficients (R {cmd:relevent}'s {cmd:fit.method="BPM"}){p_end}
 {synopt:{opt priormean(#)}}location of the prior; default 0{p_end}
 {synopt:{opt priorscale(#)}}scale of the prior; default 100{p_end}
@@ -292,8 +298,7 @@ Two-mode event networks are refused (error 198).
 cancels in the ordinal likelihood's own normalization (as the baseline of a Cox model), so {opt baseline}
 is estimable with the waiting-time likelihood ({opt interval}) only; with the ordinal likelihood it is reported
 as not identified.
-Not implemented: Bayesian simulation (MCMC and sampling importance resampling), sampling of the risk set,
-simulation of event sequences, goodness-of-fit residuals and covariates that change over time.
+Not implemented: simulation of event sequences, typed events, undirected events, actor-oriented models.
 
 {pstd}
 {bf:Waiting-time likelihood.} With {opt interval} the model is the full continuous-time model of Butts (2008): the
@@ -461,6 +466,7 @@ with {opt interval} its time. {opt scaling(std)} standardises these effects over
 {title:Postestimation: diagnostics and graphs}
 
 {pstd}
+{cmd:estat residuals} gives the Schoenfeld residuals of every coefficient (the statistic of the observed dyad minus its expectation over the risk set under the fitted model, at each event), a test of a trend over the events for each coefficient and a plot of the standardised residuals with a smoother; {opt coef()} chooses the coefficient of the plot, {opt frame()} keeps the residuals in a frame.
 {cmd:estat rank}, {cmd:estat actors} and {cmd:estat time} check the fit of the model: the rank of every observed
 event among all dyads of its risk set by the fitted linear predictor (with the share of top-{it:k} hits), observed versus
 expected events by sender and receiver, and observed versus expected counts over time, each with a graph. They are

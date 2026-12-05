@@ -653,7 +653,7 @@ static void excl_sum(const double *x, double *out, nwint n) {
    (0..m, the last one is the final interval): strictly greater dyads, tied dyads (observed one included), risk set size,
    log probability of the observed dyad, rate integral dt * sum of the rates (interval likelihood), probability mass of the DG_k
    most likely dyads; then n expected sender counts, n expected receiver counts. DG_v, DG_w: n*n scratch. */
-static double *DG_out = NULL, *DG_v = NULL, *DG_w = NULL;
+static double *DG_out = NULL, *DG_v = NULL, *DG_w = NULL, *DG_res = NULL;   /* DG_res: per event P residuals (observed minus expected statistic) and P variances */
 static int DG_k = 1;
 
 static int cmp_desc(const void *x, const void *y) {
@@ -1129,6 +1129,12 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					if (Exx) for (p = 0; p < P; p++) Exx[p] += E2[(size_t)p * P + p];
 				}
 			}
+			if (DG_res && counted && isev && todo >= 2) {
+				for (p = 0; p < P; p++) {
+					DG_res[(size_t)i * 2 * (size_t)P + (size_t)p] = xs[p] - Ea[p];
+					DG_res[(size_t)i * 2 * (size_t)P + (size_t)P + (size_t)p] = E2[(size_t)p * P + p] - Ea[p] * Ea[p];
+				}
+			}
 			if (isev) {
 				if (state_update(&st, s, r)) { rc = 909; goto done; }
 				if (st.row) {
@@ -1326,7 +1332,7 @@ STDLL stata_call(int argc, char *argv[]) {
 	if (rc == 0 && sp.P != Pt) { SF_error("rem_sim: parameter count does not match the model\n"); rc = 198; }
 	if (rc == 0 && code == 40) {
 		/* diagnostics: dense evaluation at theta; todo carries k (the top-k of the hit measure) */
-		size_t nn = (size_t)sp.n * (size_t)sp.n, tot = 6 * ((size_t)sp.m + 1) + 2 * (size_t)sp.n, q;
+		size_t nn = (size_t)sp.n * (size_t)sp.n, tot = 6 * ((size_t)sp.m + 1) + 2 * (size_t)sp.n + 2 * (size_t)sp.P * (size_t)sp.m, q;
 		double *res;
 		DG_k = todo < 1 ? 1 : todo;
 		DG_out = (double *)calloc(tot, sizeof(double));
@@ -1335,7 +1341,9 @@ STDLL stata_call(int argc, char *argv[]) {
 		if (!DG_out || !DG_v || !DG_w) rc = 909;
 		else {
 			for (q = 0; q < 6 * ((size_t)sp.m + 1); q++) DG_out[q] = NAN;
-			rc = run(&sp, theta, 0, 1, 0, &ll, g, H, Exx);
+			DG_res = DG_out + 6 * ((size_t)sp.m + 1) + 2 * (size_t)sp.n;
+			for (q = 0; q < 2 * (size_t)sp.P * (size_t)sp.m; q++) DG_res[q] = NAN;
+			rc = run(&sp, theta, 2, 1, 0, &ll, g, H, Exx);
 			if (rc == 0) {
 				res = DG_out;
 				SF_vstore(2, 1, ll);
@@ -1344,7 +1352,7 @@ STDLL stata_call(int argc, char *argv[]) {
 			else if (rc == 1 || rc == 2) { SF_vstore(2, 1, SV_missval); rc = 0; }
 		}
 		free(DG_out); free(DG_v); free(DG_w);
-		DG_out = NULL; DG_v = NULL; DG_w = NULL;
+		DG_out = NULL; DG_v = NULL; DG_w = NULL; DG_res = NULL;
 		free(sp.blob); free(sp.pall); free(sp.par); free(sp.extq); free(sp.extc);
 		free(theta); free(g); free(H); free(Exx);
 		return rc;
