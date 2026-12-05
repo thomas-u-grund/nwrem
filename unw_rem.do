@@ -38,6 +38,7 @@ capture mata: mata drop rem_nat_dependent_par()
 capture mata: mata drop rem_nat_prior()
 capture mata: mata drop rem_event_dt()
 capture mata: mata drop rem_us_build()
+capture mata: mata drop rem_bayes()
 capture mata: mata drop RemFitX()
 capture mata: mata drop rem_nat_optimize()
 capture mata: mata drop RemFitMulti()
@@ -821,7 +822,10 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	real matrix ev, V, win, Vfull
 	real rowvector dropped, bfull, theta_hat
 	real colvector kp, tt, lo, hi, idx
-	real scalar nparams, nev, ok, ll, ll0, interval, ncond, start, endt, dtc, k, c, y0, ntot
+	real scalar nparams, nev, ok, ll, ll0, interval, ncond, start, endt, dtc, k, c, y0, ntot, bacc, bess
+	real matrix bdraws, bci, bdfull, bcfull
+	real colvector bcol
+	external real rowvector REM_BAYES
 	real rowvector g0
 	real matrix H0
 
@@ -880,6 +884,17 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 		rem_nat_eval(0, theta_hat, &NT, y0, g0, H0)
 		ll = y0
 	}
+	if (ok & cols(REM_BAYES) == 5) {
+		// Bayesian estimation around the posterior mode (the prior is part of the evaluator)
+		NT.prior = opts[5]
+		bdraws = rem_bayes(&NT, theta_hat, V, REM_BAYES, bacc, bess)
+		bci = J(2, cols(bdraws), .)
+		for (k = 1; k <= cols(bdraws); k++) {
+			bcol = sort(bdraws[., k], 1)
+			bci[1, k] = bcol[max((1, ceil(0.025 * rows(bcol))))]
+			bci[2, k] = bcol[min((rows(bcol), ceil(0.975 * rows(bcol))))]
+		}
+	}
 	NT.close()
 	if (ok == 0) {
 		errprintf("{p 0 0 2}nwrem: the optimization did not find a maximum of the likelihood.{p_end}\n")
@@ -889,11 +904,109 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	Vfull = J(NT.Pall, NT.Pall, 0)
 	bfull[kp] = theta_hat
 	Vfull[kp, kp] = V
+	if (cols(REM_BAYES) == 5) {
+		bfull[kp] = mean(bdraws)
+		Vfull[kp, kp] = variance(bdraws)
+		bdfull = J(rows(bdraws), NT.Pall, 0)
+		bdfull[., kp] = bdraws
+		bcfull = J(2, NT.Pall, 0)
+		bcfull[., kp] = bci
+		st_matrix(pfx + "draws", bdfull)
+		st_matrix(pfx + "ci", bcfull)
+		st_numscalar(pfx + "acc", bacc)
+		st_numscalar(pfx + "ess", bess)
+	}
 	st_matrix(pfx + "b", bfull)
 	st_matrix(pfx + "V", Vfull)
 	st_numscalar(pfx + "ll", ll)
 	st_numscalar(pfx + "ll0", ll0)
 	st_numscalar(pfx + "df", nparams)
+}
+
+/*
+	rem_bayes(): draws from the posterior around its mode. bo = (method, draws, burn-in, thin, seed): method 1 = random-walk
+	Metropolis with the proposal covariance 2.38^2 / p times V, the scale adapted during the burn-in towards an acceptance of 0.25;
+	method 2 = sampling importance resampling from a multivariate t (4 degrees of freedom) with location th0 and scale matrix V (10 times
+	as many candidates as draws, at least 2000). acc = acceptance rate (method 1) or 1; ess = effective sample size of the importance
+	weights (method 2) or of the draws (method 1, from the autocorrelation of the chain, first lag).
+*/
+real matrix rem_bayes(pointer(class RemNat scalar) scalar pN, real rowvector th0, real matrix V, real rowvector bo,
+		real scalar acc, real scalar ess)
+{
+	real scalar p, nd, burn, thin, M, k, it, total, lcur, lprop, y, a, sc, nacc, df, lq, mx, cw, r1
+	real matrix L, D, T
+	real rowvector cur, prop, g, z
+	real matrix H
+	real colvector lw, w, cs, qq
+
+	p = cols(th0)
+	nd = bo[2]
+	burn = bo[3]
+	thin = bo[4]
+	rseed(bo[5])
+	L = cholesky((V + V') / 2)
+	if (hasmissing(L)) L = diag(sqrt(diagonal(V)))
+	D = J(nd, p, .)
+	if (bo[1] == 1) {
+		sc = 2.38 / sqrt(p)
+		cur = th0
+		rem_nat_eval(0, cur, pN, lcur, g, H)
+		total = burn + nd * thin
+		nacc = 0
+		k = 0
+		for (it = 1; it <= total; it++) {
+			prop = cur + sc * (L * rnormal(p, 1, 0, 1))'
+			rem_nat_eval(0, prop, pN, lprop, g, H)
+			a = missing(lprop) ? 0 : min((1, exp(lprop - lcur)))
+			if (runiform(1, 1) < a) {
+				cur = prop
+				lcur = lprop
+				nacc++
+			}
+			if (it <= burn) sc = sc * exp((a - 0.25) / (it + 10)^0.6)
+			else if (mod(it - burn, thin) == 0) {
+				k++
+				D[k, .] = cur
+			}
+		}
+		acc = nacc / total
+		r1 = 0
+		if (nd > 2) {
+			z = mean(D)
+			r1 = sum(rowsum((D[|1, 1 \ nd - 1, p|] :- z) :* (D[|2, 1 \ nd, p|] :- z)) ) / sum(rowsum((D :- z) :^ 2))
+		}
+		ess = nd * max((0.02, (1 - max((0, min((0.98, r1))))) / (1 + max((0, min((0.98, r1)))))))
+	}
+	else {
+		M = max((10 * nd, 2000))
+		df = 4
+		T = J(M, p, .)
+		lw = J(M, 1, .)
+		for (k = 1; k <= M; k++) {
+			z = rnormal(p, 1, 0, 1)'
+			z = z / sqrt(rchi2(1, 1, df) / df)
+			prop = th0 + (L * z')'
+			lq = -(df + p) / 2 * ln(1 + sum(z :^ 2) / df)
+			rem_nat_eval(0, prop, pN, y, g, H)
+			T[k, .] = prop
+			lw[k] = missing(y) ? . : y - lq
+		}
+		mx = max(lw)
+		w = J(M, 1, 0)
+		idx = selectindex(lw :< .)
+		w[idx] = exp(lw[idx] :- mx)
+		w = w / sum(w)
+		ess = 1 / sum(w :^ 2)
+		cs = runningsum(w)
+		for (k = 1; k <= nd; k++) {
+			qq = runiform(1, 1)
+			cw = sum(cs :< qq) + 1
+			if (cw > M) cw = M
+			D[k, .] = T[cw, .]
+		}
+		acc = 1
+	}
+	return(D)
 }
 
 /*

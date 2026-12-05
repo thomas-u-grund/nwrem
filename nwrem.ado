@@ -31,7 +31,7 @@ program nwrem, eclass
 		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
-		POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
+		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
 	// display options of the coefficient table (ci, level(), noci, nopvalues, cformat(), ...); any other option is
 	// refused here with Stata's usual message
 	local __tabopts `"`options'"'
@@ -89,9 +89,22 @@ program nwrem, eclass
 		}
 		local __nwrem_cond = `condition'
 	}
-	local __nwrem_prior = ("`postmode'" != "")
+	local __nwrem_bayes = 0
+	if `"`bayes'"' != "" {
+		local bayes = strlower(`"`bayes'"')
+		if !inlist("`bayes'", "mcmc", "sir") {
+			di as error "bayes() must be {bf:mcmc} or {bf:sir}"
+			error 198
+		}
+		if `draws' < 10 | `burnin' < 0 | `thin' < 1 {
+			di as error "draws() must be at least 10, burnin() at least 0 and thin() at least 1"
+			error 198
+		}
+		local __nwrem_bayes = cond("`bayes'" == "mcmc", 1, 2)
+	}
+	local __nwrem_prior = ("`postmode'" != "" | `__nwrem_bayes' > 0)
 	if !`__nwrem_prior' & (`"`priormean'"' != "" | `"`priorscale'"' != "" | `"`priordf'"' != "") {
-		di as error "{p 0 0 2}priormean(), priorscale() and priordf() belong to posterior-mode estimation: add the option {bf:postmode}.{p_end}"
+		di as error "{p 0 0 2}priormean(), priorscale() and priordf() belong to posterior-mode and Bayesian estimation: add the option {bf:postmode} or {bf:bayes()}.{p_end}"
 		error 198
 	}
 	local __nwrem_pmean = 0
@@ -640,12 +653,18 @@ program nwrem, eclass
 	// the fit runs in the compiled plugin (it writes the model into the frame __nwrem_native and leaves the current frame
 	// as it was); an error inside the fit must not leave that frame behind
 	local __nwrem_frame = c(frame)
+	local __nwrem_bseed = 1
+	if `"`seed'"' != "" capture local __nwrem_bseed = real("`seed'")
+	if missing(`__nwrem_bseed') local __nwrem_bseed = 1
+	if `__nwrem_bayes' > 0 mata: REM_BAYES = (`__nwrem_bayes', `draws', `burnin', `thin', `__nwrem_bseed')
+	else mata: REM_BAYES = J(1, 0, .)
 	capture noisily mata: RemFitX(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', `__nwrem_prior', `__nwrem_pmean', `__nwrem_pscale', `__nwrem_pdf'), "__nwrem_")
 	local __nwrem_rc = _rc
 	if "`c(frame)'" != "`__nwrem_frame'" quietly frame change `__nwrem_frame'
 	capture frame drop __nwrem_native
 	capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 	capture mata: REM_EXT = J(1, 0, .)
+	capture mata: REM_BAYES = J(1, 0, .)
 	capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 	if `__nwrem_rc' {
 		capture matrix drop __nwrem_b
@@ -681,7 +700,9 @@ program nwrem, eclass
 	ereturn local version "1.7.3"
 	if `__nwrem_interval' local __nwrem_lik "waiting-time likelihood"
 	else local __nwrem_lik "ordinal partial likelihood"
-	if `__nwrem_prior' local __nwrem_meth "posterior mode"
+	if `__nwrem_bayes' == 1 local __nwrem_meth "Bayesian, posterior mean of `draws' MCMC draws"
+	else if `__nwrem_bayes' == 2 local __nwrem_meth "Bayesian, posterior mean of `draws' SIR draws"
+	else if `__nwrem_prior' local __nwrem_meth "posterior mode"
 	else local __nwrem_meth "MLE"
 	ereturn local title "Relational event model (`__nwrem_lik', `__nwrem_meth')"
 	ereturn local lik = cond(`__nwrem_interval', "interval", "ordinal")
@@ -706,6 +727,21 @@ program nwrem, eclass
 	if `__nwrem_interval' {
 		ereturn scalar starttime = `__nwrem_start'
 		if !missing(`__nwrem_end') ereturn scalar endtime = `__nwrem_end'
+	}
+	if `__nwrem_bayes' > 0 {
+		tempname bdr bci
+		matrix `bdr' = __nwrem_draws
+		matrix `bci' = __nwrem_ci
+		matrix colnames `bdr' = `__nwrem_collabs'
+		matrix colnames `bci' = `__nwrem_collabs'
+		matrix rownames `bci' = lower upper
+		ereturn matrix draws = `bdr'
+		ereturn matrix ci_post = `bci'
+		ereturn scalar accept = __nwrem_acc
+		ereturn scalar ess = __nwrem_ess
+		ereturn local bayes "`bayes'"
+		capture matrix drop __nwrem_draws __nwrem_ci
+		capture scalar drop __nwrem_acc __nwrem_ess
 	}
 	if `__nwrem_prior' {
 		ereturn scalar priormean = `__nwrem_pmean'
