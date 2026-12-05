@@ -30,6 +30,12 @@
 {opth covint(varlist)}
 {opth covevent(netlist)}
 {opt covmatch(position|label)}
+{opth same(varlist)}
+{opth difference(varlist)}
+{opth signeddifference(varlist)}
+{opth average(varlist)}
+{opth minimum(varlist)}
+{opth maximum(varlist)}
 {opt rsndsnd}
 {opt rrecsnd}
 {opt otpsnd}
@@ -110,6 +116,12 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt endtime(#)}}end of the observation, with {opt interval}; the last interval, from the last event to the end, enters as a survival term; default the time of the last event{p_end}
 {synopt:{opt condition(#)}}the first {it:#} events only build the history of the statistics and do not enter the likelihood{p_end}
 {synopt:{opt covmatch(position|label)}}how the networks of {opt covevent()} and {opt riskset()} are matched to the actors of the event network: by {opt position} (the default; row and column {it:i} of the network are actor {it:i}) or by node {opt label}; see {it:Matching} below{p_end}
+{synopt:{opth same(varlist)}}pairwise covariates made from per-actor variables: 1 if sender and receiver have the same value of the variable, 0 otherwise{p_end}
+{synopt:{opth difference(varlist)}}absolute difference of the values of sender and receiver{p_end}
+{synopt:{opth signeddifference(varlist)}}value of the sender minus value of the receiver{p_end}
+{synopt:{opth average(varlist)}}average of the values of sender and receiver{p_end}
+{synopt:{opth minimum(varlist)}}smaller of the values of sender and receiver{p_end}
+{synopt:{opth maximum(varlist)}}larger of the values of sender and receiver{p_end}
 {synopt:{opth riskset(netname)}}network with the same actors; a tie value of 0 means that the ordered pair can never be an event, any other value that it can; the pairs that are not possible leave the risk set at every event{p_end}
 {synopt:{opth entry(varname)}}per-actor time of entry: before it the actor is not in the risk set (as sender or receiver); missing means present from the start{p_end}
 {synopt:{opth exit(varname)}}per-actor time of exit: after it the actor leaves the risk set; missing means present until the end{p_end}
@@ -296,6 +308,16 @@ no explicit row gets value 0, even if its reverse pair {it:was} given a value. F
 that is genuinely symmetric (e.g. physical distance), supply BOTH ordered pairs (i,j) and (j,i)
 explicitly; for one that is genuinely directional (e.g. "i reports to j"), that asymmetry is
 exactly what {bf:covevent()} is for.
+
+{pstd}
+{opt same()}, {opt difference()}, {opt signeddifference()}, {opt average()}, {opt minimum()} and {opt maximum()} make a pairwise
+covariate from a numeric per-actor variable of the current dataset (read like {opt covsnd()}: one row per actor, matched by node
+label) and use it as a {opt covevent()} column. {opt difference()} is the absolute difference, as in the R package remstats;
+{opt signeddifference()} is the value of the sender minus the value of the receiver. A missing value of the variable stops the
+command (r(416)). The coefficients are named after the effect and the variable ({bf:same_}{it:varname}) and follow the
+{opt covevent()} networks in the table:
+
+	{cmd:nwrem} {it:netname}{cmd:, nodsnd same(department) difference(seniority)}
 
 {pstd}
 {bf:Matching of covariates to actors.} Per-actor variables ({opt covsnd()}, {opt covrec()}, {opt covint()}, {opt entry()}, {opt exit()}):

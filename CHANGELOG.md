@@ -5,6 +5,9 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Pairwise covariates from per-actor variables:** `same()`, `difference()` (absolute difference), `signeddifference()`, `average()`, `minimum()` and `maximum()` build the pair covariate of sender and receiver from a numeric per-actor variable; they are columns of `covevent()` (fits are identical to passing the same matrix as a network). Follows the dyad statistics of remstats.
+
 ### Changed
 - Help: the link at the top of `nwrem` and `nwrem estat` points to the existing section of `nwtopical` (the old anchor did not exist).
 

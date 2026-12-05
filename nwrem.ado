@@ -23,7 +23,7 @@ program nwrem, eclass
 			exit
 		}
 	}
-	syntax [anything(name=netname)] [, NODSND NIDREC NIDSND NODREC NTDEGSND NTDEGREC FRPSNDSND FRRECSND COVSND(varlist numeric) COVREC(varlist numeric) COVINT(varlist numeric) COVEVENT(string) COVMATch(string) RSNDSND RRECSND ///
+	syntax [anything(name=netname)] [, NODSND NIDREC NIDSND NODREC NTDEGSND NTDEGREC FRPSNDSND FRRECSND COVSND(varlist numeric) COVREC(varlist numeric) COVINT(varlist numeric) COVEVENT(string) COVMATch(string) SAME(varlist numeric) DIFFerence(varlist numeric) SIGNEDDIFFerence(varlist numeric) AVErage(varlist numeric) MINimum(varlist numeric) MAXimum(varlist numeric) RSNDSND RRECSND ///
 		OTPSND ITPSND OSPSND ISPSND FESND FEREC FEINT PSABBA PSABBY PSABXA PSABXB PSABXY PSABAY ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
@@ -143,8 +143,10 @@ program nwrem, eclass
 	local __nwrem_collabs ""
 	local __nwrem_nactive = 0
 	local __nwrem_nfe = 0
+	// dyadic covariates built from per-actor variables (same, difference, ...) are columns of covevent
+	local __nwrem_cvshort `"`same'`difference'`signeddifference'`average'`minimum'`maximum'"'
 	foreach __nwrem_e of local __nwrem_effnames {
-		if "``__nwrem_e''" != "" {
+		if "``__nwrem_e''" != "" | ("`__nwrem_e'" == "covevent" & `"`__nwrem_cvshort'"' != "") {
 			local __nwrem_active "`__nwrem_active'`__nwrem_sep'1"
 			local __nwrem_nactive = `__nwrem_nactive' + 1
 			if inlist("`__nwrem_e'", "fesnd", "ferec", "feint") local __nwrem_nfe = `__nwrem_nfe' + 1
@@ -170,7 +172,7 @@ program nwrem, eclass
 	// labels (variable _nwnode, as after nwload, xvars), every actor of the network is matched to its row by label, whatever the
 	// sort order; otherwise the data must have one row per actor, in actor order.
 	tempname __nwrem_rows __nwrem_CS __nwrem_CR __nwrem_CI __nwrem_entry __nwrem_exit
-	if "`covsnd'`covrec'`covint'`entry'`exit'" != "" {
+	if "`covsnd'`covrec'`covint'`entry'`exit'`__nwrem_cvshort'" != "" {
 		unw_defs
 		capture confirm string variable `nw_nodename'
 		if !_rc {
@@ -226,13 +228,37 @@ program nwrem, eclass
 		if "`exit'" != "" mata: `__nwrem_exit' = st_data(`__nwrem_rows', "`exit'")
 		else mata: `__nwrem_exit' = J(`nodes', 1, .)
 	}
+	// same(), difference() (absolute), signeddifference(), average(), minimum(), maximum(): pairwise covariates made from per-actor
+	// variables (the dyad (j,k) of the sender j and the receiver k); they enter as columns of covevent
+	tempname __nwrem_covevmat __nwrem_mask __nwrem_pv __nwrem_pa __nwrem_pb
+	mata: `__nwrem_covevmat' = J(`nodes', 0, .)
+	local __nwrem_shortlabs ""
+	foreach __nwrem_sc in same difference signeddifference average minimum maximum {
+		foreach __nwrem_var of local `__nwrem_sc' {
+			mata: st_local("__nwrem_nmiss", strofreal(missing(st_data(`__nwrem_rows', "`__nwrem_var'"))))
+			if `__nwrem_nmiss' > 0 {
+				capture mata: mata drop `__nwrem_rows' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat'
+				di as error "{p 0 0 2}`__nwrem_sc'(`__nwrem_var'): `__nwrem_nmiss' actor(s) of `netname' have a missing value; the covariate must be defined for every actor.{p_end}"
+				error 416
+			}
+			mata: `__nwrem_pv' = st_data(`__nwrem_rows', "`__nwrem_var'")
+			mata: `__nwrem_pa' = `__nwrem_pv' * J(1, `nodes', 1)
+			mata: `__nwrem_pb' = J(`nodes', 1, 1) * `__nwrem_pv''
+			if "`__nwrem_sc'" == "same" mata: `__nwrem_covevmat' = (`__nwrem_covevmat', (`__nwrem_pa' :== `__nwrem_pb'))
+			else if "`__nwrem_sc'" == "difference" mata: `__nwrem_covevmat' = (`__nwrem_covevmat', abs(`__nwrem_pa' - `__nwrem_pb'))
+			else if "`__nwrem_sc'" == "signeddifference" mata: `__nwrem_covevmat' = (`__nwrem_covevmat', `__nwrem_pa' - `__nwrem_pb')
+			else if "`__nwrem_sc'" == "average" mata: `__nwrem_covevmat' = (`__nwrem_covevmat', (`__nwrem_pa' + `__nwrem_pb') / 2)
+			else if "`__nwrem_sc'" == "minimum" mata: `__nwrem_covevmat' = (`__nwrem_covevmat', (`__nwrem_pa' :< `__nwrem_pb') :* `__nwrem_pa' + (`__nwrem_pa' :>= `__nwrem_pb') :* `__nwrem_pb')
+			else mata: `__nwrem_covevmat' = (`__nwrem_covevmat', (`__nwrem_pa' :> `__nwrem_pb') :* `__nwrem_pa' + (`__nwrem_pa' :<= `__nwrem_pb') :* `__nwrem_pb')
+			capture mata: mata drop `__nwrem_pv' `__nwrem_pa' `__nwrem_pb'
+			local __nwrem_shortlabs "`__nwrem_shortlabs' `=substr("`__nwrem_sc'_`__nwrem_var'", 1, 32)'"
+		}
+	}
 	capture mata: mata drop `__nwrem_rows'
 
 	// covevent() and riskset() reference ANOTHER already-loaded network (a pairwise, not per-actor, covariate) - resolved via
 	// _nwsyntax exactly as nwergm's own edgecov()/hamming() do (nwergm.ado's dyadic-covariate block), using other() so its
 	// locals (covevnetobj/covevnodes) don't clobber `netobj'/`nodes' from the primary network above.
-	tempname __nwrem_covevmat __nwrem_mask
-	mata: `__nwrem_covevmat' = J(`nodes', 0, .)
 	mata: `__nwrem_mask' = J(0, 0, .)
 	foreach __nwrem_cvn of local covevent {
 		_nwsyntax `__nwrem_cvn', max(1) other(covev)
@@ -274,7 +300,7 @@ program nwrem, eclass
 	// the coefficient labels, in the order of the parameters
 	local __nwrem_labs ""
 	foreach __nwrem_e of local __nwrem_effnames {
-		if "``__nwrem_e''" == "" continue
+		if "``__nwrem_e''" == "" & !("`__nwrem_e'" == "covevent" & `"`__nwrem_cvshort'"' != "") continue
 		if inlist("`__nwrem_e'", "covsnd", "covrec", "covint") {
 			foreach __nwrem_var of local `__nwrem_e' {
 				local __nwrem_labs "`__nwrem_labs' `=substr("`__nwrem_e'_`__nwrem_var'", 1, 32)'"
@@ -284,6 +310,7 @@ program nwrem, eclass
 			foreach __nwrem_cvn of local covevent {
 				local __nwrem_labs "`__nwrem_labs' `=substr("covevent_`__nwrem_cvn'", 1, 32)'"
 			}
+			local __nwrem_labs "`__nwrem_labs'`__nwrem_shortlabs'"
 		}
 		else if inlist("`__nwrem_e'", "fesnd", "ferec", "feint") {
 			forvalues __nwrem_a = 2/`nodes' {
