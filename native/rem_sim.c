@@ -97,6 +97,10 @@ typedef int64_t nwint;
 #define XH_UNDIR 155      /* 1 = undirected events: the history is symmetric, the risk set holds the pairs j < k */
 #define XH_AOM 154        /* actor-oriented model: 0 = dyad model, 1 = sender stage (the sender is chosen), 2 = receiver stage (the receiver is chosen given the sender) */
 #define XH_SAMP 152       /* sampling of the risk set: number of non-events per event (0 = none), then the seed */
+#define XH_NTYPE 156      /* number of event types C (0 = untyped events); a block of m type codes 1..C follows the events */
+#define XH_TMODE 157      /* typed events: 0 = ignore (one statistic per effect), 1 = separate (C per effect), 2 = interact (C*C per effect) */
+#define XH_FETYPE 158     /* 1 = fixed effects of the event types (extended effect 28: C-1 parameters) */
+#define XFET 28
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
 #define XH_FLAG 56        /* NXMAX flags of the extended effects, then NXMAX scaling codes (0 none, 1 prop, 2 std), then NXMAX unique flags */
 
@@ -111,6 +115,8 @@ typedef struct {
 	int hasmask, haswin, hasdrop;
 	int memmode, hast, ntv, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
 	int hasw, nus, nint, sampnum, aom, undir, nextb, *extq, *extc;
+	int ntype, tmode, fetype;
+	const double *etype;              /* m type codes 1..ntype or NULL */
 	double sampseed;
 	const double *usx, *evw, *intab;   /* nus blocks of (m+1) x n x n; m event weights; 2 * nint ordinals of extended parameters */
 	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
@@ -171,6 +177,7 @@ typedef struct {
 	nwint n, nadd, p1, p2;
 	int mode, undir;
 	double v1, v2, tH, wsum;
+	int tsel;                         /* typed events: only the events of the type tsel (0-based) enter the history; -1 = all */
 	double *H, *outd, *ind, *lastd, *lsend, *lrecv, *X, *X2;
 } Ext;
 
@@ -203,8 +210,10 @@ static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 	nwint n = x->n, k, j, c;
 	const double *T = sp->abst;
 	for (k = x->nadd; k < i; k++) {
-		nwint s = (nwint)sp->ev[3 * k] - 1, r = (nwint)sp->ev[3 * k + 1] - 1;
+		nwint s, r;
 		double wk = sp->evw ? sp->evw[k] : 1.0;
+		if (sp->etype && x->tsel >= 0 && (int)sp->etype[k] - 1 != x->tsel) continue;
+		s = (nwint)sp->ev[3 * k] - 1; r = (nwint)sp->ev[3 * k + 1] - 1;
 		x->lastd[s * n + r] = T[k]; x->lsend[s] = T[k]; x->lrecv[r] = T[k];
 		if (sp->undir) { x->lastd[r * n + s] = T[k]; x->lsend[r] = T[k]; x->lrecv[s] = T[k]; }
 		if (x->mode == 0) hadd(x, sp, s, r, wk);
@@ -1251,6 +1260,135 @@ fin:
 	return rc;
 }
 
+
+/* ------------------------------------------------------------------
+   Typed events (remstats consider_type, FEtype): the risk set is the set of triples (c, j, k) (event type c, sender j, receiver k).
+   Every parameter is a statistic of the history (inertia ... recency; counts of the past events of one type or of all types) of the
+   dyad (j,k), restricted to the candidates of one type c (interact), or the dummy of a type (FEtype). The likelihood is the softmax over all
+   triples (ordinal) or the rate integral over them (interval). The dense evaluator only: full memory, no scaling, none of the other options.
+   ------------------------------------------------------------------ */
+static int run_typed(const Spec *sp, const double *theta, int todo, double *ll, double *g, double *H, double *Exx) {
+	nwint n = sp->n, m = sp->m, i, j, k, c;
+	int P = sp->P, C = sp->ntype, tm = sp->tmode, p, q, rc = 0, interval = (sp->mode == 1), nE = 1 + (tm > 0 ? C : 0), t;
+	size_t unn = (size_t)n, nn = unn * unn;
+	Ext *E = NULL;
+	int *hq = NULL, *hh = NULL, *hy = NULL, *hf = NULL;     /* per parameter: statistic, history (0 all, 1+type), candidate type (-1 any), 1 = fixed effect */
+	double *Dv = NULL, *vv = NULL, *ys = NULL, *Ea = NULL, *E2 = NULL, *xs = NULL, *gacc = NULL;
+	double lltot = 0.0;
+
+	if (sp->hasmask || sp->haswin || sp->sampnum > 0 || sp->aom || sp->undir || sp->hasw || sp->memmode != 0 || sp->ntv || sp->nus || sp->nint) {
+		SF_error("rem_sim: typed events cannot be combined with riskset(), entry(), exit(), sampnum(), actor(), undirected, evweight, memory() or the covariate statistics\n");
+		return 198;
+	}
+	if (!sp->abst) return 198;
+	hq = (int *)calloc((size_t)P + 1, sizeof(int)); hh = (int *)calloc((size_t)P + 1, sizeof(int));
+	hy = (int *)calloc((size_t)P + 1, sizeof(int)); hf = (int *)calloc((size_t)P + 1, sizeof(int));
+	E = (Ext *)calloc((size_t)nE, sizeof(Ext));
+	Dv = (double *)calloc((size_t)(P + 1) * nn, sizeof(double));
+	vv = (double *)calloc((size_t)C * nn, sizeof(double));
+	ys = (double *)calloc((size_t)P + 1, sizeof(double)); Ea = (double *)calloc((size_t)P + 1, sizeof(double));
+	xs = (double *)calloc((size_t)P + 1, sizeof(double)); gacc = (double *)calloc((size_t)P + 1, sizeof(double));
+	E2 = (double *)calloc((size_t)P * (size_t)P + 1, sizeof(double));
+	if (!hq || !hh || !hy || !hf || !E || !Dv || !vv || !ys || !Ea || !xs || !gacc || !E2) { rc = 909; goto fin; }
+	for (t = 0; t < nE; t++) {
+		if (ext_init(&E[t], sp)) { rc = 909; goto fin; }
+		E[t].tsel = (t == 0) ? -1 : t - 1;
+	}
+	for (p = 0; p < P; p++) {
+		int e = sp->par[p].eff, col = sp->par[p].col, qx = e - XE0;
+		if (e < XE0 || !(qx <= 17 || qx == XFET)) { SF_error("rem_sim: typed events: only the history statistics (inertia, reciprocity, degrees, two-paths, recency) and the fixed effects of the types are available\n"); rc = 198; goto fin; }
+		hq[p] = qx;
+		if (qx == XFET) { hf[p] = 1; hy[p] = col + 1; hh[p] = 0; }
+		else {
+			if (sp->xscal[qx] != 0) { SF_error("rem_sim: typed events: scaling is not available\n"); rc = 198; goto fin; }
+			if (tm == 0) { hh[p] = 0; hy[p] = -1; }
+			else if (tm == 1) { hh[p] = 1 + col; hy[p] = -1; }
+			else { hh[p] = 1 + col / C; hy[p] = col % C; }
+		}
+	}
+	if (todo >= 2) for (p = 0; p < P * P; p++) H[p] = 0.0;
+	for (p = 0; p < P; p++) { Exx[p] = 0.0; gacc[p] = 0.0; }
+	for (i = 0; i <= m; i++) {
+		int isev = (i < m), counted, ct = 0;
+		nwint s = 0, r = 0;
+		double dt = 0.0, tcur, mx = -1e308, Z = 0.0, lr = 0.0, logZ;
+		if (i == m && !(interval && sp->dtc > 0.0)) break;
+		counted = (i >= sp->ncond);
+		if (isev) { s = (nwint)sp->ev[3 * i] - 1; r = (nwint)sp->ev[3 * i + 1] - 1; dt = sp->ev[3 * i + 2]; ct = (int)sp->etype[i] - 1; }
+		else dt = sp->dtc;
+		tcur = isev ? sp->abst[i] : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
+		for (t = 0; t < nE; t++) ext_advance(&E[t], sp, i, tcur);
+		for (p = 0; p < P; p++) if (!hf[p]) {
+			ext_fill(&E[hh[p]], hq[p], 0, sp->xuniq[hq[p]], tcur, NULL, NULL);
+			memcpy(Dv + (size_t)p * nn, E[hh[p]].X, nn * sizeof(double));
+		}
+		for (c = 0; c < C; c++) for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
+			double v = 0.0;
+			if (j == k) { vv[(size_t)c * nn + (size_t)(j * n + k)] = NAN; continue; }
+			for (p = 0; p < P; p++) {
+				double y;
+				if (hf[p]) y = (hy[p] == (int)c) ? 1.0 : 0.0;
+				else y = (hy[p] < 0 || hy[p] == (int)c) ? Dv[(size_t)p * nn + (size_t)(j * n + k)] : 0.0;
+				v += theta[p] * y;
+			}
+			vv[(size_t)c * nn + (size_t)(j * n + k)] = v;
+			if (v > mx) mx = v;
+		}
+		if (isev) {
+			lr = vv[(size_t)ct * nn + (size_t)(s * n + r)];
+			for (p = 0; p < P; p++) {
+				if (hf[p]) xs[p] = (hy[p] == ct) ? 1.0 : 0.0;
+				else xs[p] = (hy[p] < 0 || hy[p] == ct) ? Dv[(size_t)p * nn + (size_t)(s * n + r)] : 0.0;
+			}
+		}
+		for (p = 0; p < P; p++) Ea[p] = 0.0;
+		for (p = 0; p < P * P; p++) E2[p] = 0.0;
+		for (c = 0; c < C; c++) for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
+			double v = vv[(size_t)c * nn + (size_t)(j * n + k)], w;
+			if (isnan(v)) continue;
+			w = exp(v - mx);
+			Z += w;
+			for (p = 0; p < P; p++) {
+				if (hf[p]) ys[p] = (hy[p] == (int)c) ? 1.0 : 0.0;
+				else ys[p] = (hy[p] < 0 || hy[p] == (int)c) ? Dv[(size_t)p * nn + (size_t)(j * n + k)] : 0.0;
+			}
+			for (p = 0; p < P; p++) {
+				double yp = ys[p];
+				if (yp == 0.0) continue;
+				Ea[p] += w * yp;
+				for (q = p; q < P; q++) if (ys[q] != 0.0) E2[(size_t)p * P + q] += w * yp * ys[q];
+			}
+		}
+		if (!(Z > 0.0) || !isfinite(Z)) { rc = 2; goto fin; }
+		for (p = 0; p < P; p++) Ea[p] /= Z;
+		for (p = 0; p < P; p++) for (q = p; q < P; q++) E2[(size_t)p * P + q] /= Z;
+		logZ = mx + log(Z);
+		if (counted) {
+			if (interval) {
+				double rate;
+				if (logZ > 700.0) { rc = 2; goto fin; }
+				rate = dt * exp(logZ);
+				lltot += (isev ? lr : 0.0) - rate;
+				for (p = 0; p < P; p++) gacc[p] += (isev ? xs[p] : 0.0) - rate * Ea[p];
+				if (todo >= 2) for (p = 0; p < P; p++) for (q = p; q < P; q++) H[p * P + q] -= rate * E2[(size_t)p * P + q];
+			}
+			else {
+				lltot += lr - logZ;
+				for (p = 0; p < P; p++) gacc[p] += xs[p] - Ea[p];
+				if (todo >= 2) for (p = 0; p < P; p++) for (q = p; q < P; q++) H[p * P + q] -= E2[(size_t)p * P + q] - Ea[p] * Ea[q];
+				for (p = 0; p < P; p++) Exx[p] += E2[(size_t)p * P + p];
+			}
+		}
+	}
+	*ll = lltot;
+	for (p = 0; p < P; p++) g[p] = gacc[p];
+	if (todo >= 2) for (p = 0; p < P; p++) for (q = p + 1; q < P; q++) H[q * P + p] = H[p * P + q];
+fin:
+	if (E) { for (t = 0; t < nE; t++) ext_free(&E[t]); }
+	free(E); free(hq); free(hh); free(hy); free(hf); free(Dv); free(vv); free(ys); free(Ea); free(E2); free(xs); free(gacc);
+	return rc;
+}
+
 /* ------------------------------------------------------------------
    Blob reading
    ------------------------------------------------------------------ */
@@ -1284,7 +1422,9 @@ static int spec_read(Spec *sp, nwint L) {
 	sp->ntv = (int)sp->blob[XH_NTV];
 	sp->hasw = (int)sp->blob[XH_HASW]; sp->nus = (int)sp->blob[XH_NUS]; sp->nint = (int)sp->blob[XH_NINT];
 	sp->aom = (int)sp->blob[XH_AOM]; sp->undir = (int)sp->blob[XH_UNDIR]; sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
-	sp->extq = NULL; sp->extc = NULL;
+	sp->ntype = (int)sp->blob[XH_NTYPE]; sp->tmode = (int)sp->blob[XH_TMODE]; sp->fetype = (int)sp->blob[XH_FETYPE];
+	sp->extq = NULL; sp->extc = NULL; sp->etype = NULL;
+	if (sp->ntype < 0 || sp->ntype > 1000 || sp->tmode < 0 || sp->tmode > 2) return 198;
 	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0 || sp->aom < 0 || sp->aom > 2) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;
 	if (sp->n * sp->n > 2000000000LL) { SF_error("rem_sim: too many actors\n"); return 198; }
@@ -1294,6 +1434,7 @@ static int spec_read(Spec *sp, nwint L) {
 	{ int anyx = 0; for (k = 0; k < NXMAX; k++) if (sp->xact[k] > 0) anyx = 1; if (anyx && !sp->hast) return 198; }
 	pos = HDR;
 	sp->ev = sp->blob + pos; pos += 3 * sp->m;
+	if (sp->ntype > 0) { sp->etype = sp->blob + pos; pos += sp->m; }
 	if (sp->hast) { sp->abst = sp->blob + pos; pos += sp->m; }
 	if (sp->ntv > 0) { sp->tvx = sp->blob + pos; pos += (nwint)sp->ntv * (sp->m + 1) * sp->n; }
 	sp->usx = NULL; sp->evw = NULL; sp->intab = NULL;
@@ -1334,7 +1475,7 @@ static int spec_read(Spec *sp, nwint L) {
 			for (e = 0; e < NXMAX; e++) if (sp->xact[e] > 0) {
 				for (c = 0; c < sp->xact[e]; c++) {
 					sp->pall[cnt].eff = XE0 + e;
-					sp->pall[cnt].col = ((e >= XTV0 && e <= 25) ? tvb + c : (e >= XUS ? c : 0));
+					sp->pall[cnt].col = ((e >= XTV0 && e <= 25) ? tvb + c : ((e >= XUS || sp->ntype > 0) ? c : 0));
 					if (e < XINT) { sp->extq[nxb] = e; sp->extc[nxb] = sp->pall[cnt].col; nxb++; }
 					cnt++;
 				}
@@ -1348,6 +1489,7 @@ static int spec_read(Spec *sp, nwint L) {
 	}
 	if (sp->hasdrop) { sp->drop = sp->blob + pos; pos += sp->Pall; }
 	if (pos != L) return 198;
+	if (sp->etype) for (i = 0; i < sp->m; i++) if (!(sp->etype[i] >= 1.0 && sp->etype[i] <= (double)sp->ntype)) { SF_error("rem_sim: an event type is outside 1..C\n"); return 198; }
 	for (i = 0; i < sp->m; i++) {
 		double a = sp->ev[3 * i], b = sp->ev[3 * i + 1];
 		if (!(a >= 1.0 && a <= (double)sp->n && b >= 1.0 && b <= (double)sp->n) || a == b) {
@@ -1428,6 +1570,7 @@ STDLL stata_call(int argc, char *argv[]) {
 		todo = 2;
 	}
 	if (rc == 0 && sp.P != Pt) { SF_error("rem_sim: parameter count does not match the model\n"); rc = 198; }
+	if (rc == 0 && sp.ntype > 0 && (code == 40 || code == 42)) { SF_error("rem_sim: residuals and simulation are not available for typed events\n"); rc = 198; }
 	if (rc == 0 && code == 42) {
 		/* simulation: events SIM_n0 .. m-1 are drawn from the model at theta (todo = number of events kept from the data) */
 		size_t q, mm = (size_t)sp.m;
@@ -1476,7 +1619,8 @@ STDLL stata_call(int argc, char *argv[]) {
 	}
 	if (rc == 0) {
 		int wantexx = (code == 30);
-		if (code == 21) { usedense = 1; rc = run(&sp, theta, todo, 1, wantexx, &ll, g, H, Exx); }
+		if (sp.ntype > 0) { usedense = 1; rc = run_typed(&sp, theta, todo, &ll, g, H, Exx); }
+		else if (code == 21) { usedense = 1; rc = run(&sp, theta, todo, 1, wantexx, &ll, g, H, Exx); }
 		else {
 			rc = run(&sp, theta, todo, 0, wantexx, &ll, g, H, Exx);
 			if (rc == 1 && code != 22) { usedense = 1; rc = run(&sp, theta, todo, 1, wantexx, &ll, g, H, Exx); }

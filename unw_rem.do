@@ -30,6 +30,7 @@ capture mata: mata drop RemNativeAvailable()
 capture mata: mata drop RemNat()
 capture mata: mata drop REM_PROTOCOL_NEEDED()
 capture mata: mata drop rem_sorted_events()
+capture mata: mata drop rem_type_codes()
 capture mata: mata drop rem_nat_eval()
 capture mata: mata drop rem_nat_eval_d1()
 capture mata: mata drop rem_newton()
@@ -128,6 +129,17 @@ real scalar REM_PROTOCOL_NEEDED() return(3)
 	second sort key): the likelihood is ordinal, so the order within a tie is part of the data. Self-loops are refused:
 	relational event models are defined over i != j dyads only.
 */
+real colvector rem_type_codes(real colvector x)
+{
+	real colvector u, cc
+	real scalar k
+
+	u = uniqrows(x)
+	cc = J(rows(x), 1, .)
+	for (k = 1; k <= rows(u); k++) cc[selectindex(x :== u[k])] = J(sum(x :== u[k]), 1, k)
+	return(cc)
+}
+
 real matrix rem_sorted_events(real matrix rawevents)
 {
 	real colvector ord, bad
@@ -234,7 +246,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	real scalar nev, k, ncs, ncr, nci, nce, c, need, nx
 	real rowvector hdr
 	real matrix Cz
-	external real rowvector REM_EXT, REM_INT
+	external real rowvector REM_EXT, REM_INT, REM_TYPM
 
 	nev = rows(ev)
 	ncs = rows(CS)
@@ -279,7 +291,15 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 		hdr[155] = REM_EXT[104]
 		hdr[156] = REM_EXT[105]
 	}
+	// typed events: REM_TYPM = (number of types C, 0 ignore / 1 separate / 2 interact, 1 = fixed effects of the types); ev[., 5] holds the type codes 1..C
+	if (cols(REM_TYPM) == 3) if (REM_TYPM[1] > 0) {
+		if (cols(ev) < 5) _error("nwrem: the event types are missing (internal error).")
+		hdr[157] = REM_TYPM[1]
+		hdr[158] = REM_TYPM[2]
+		hdr[159] = REM_TYPM[3]
+	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
+	if (hdr[157] > 0) blob0 = blob0 \ ev[., 5]
 	if (nx > 0) blob0 = blob0 \ abst
 	if (nx > 0) if (hdr[53] > 0) blob0 = blob0 \ vec(tvm')
 	if (nx > 0) if (hdr[55] > 0) blob0 = blob0 \ vec(usm')
@@ -768,9 +788,9 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 			exit(459)
 		}
 		dtc = endt - tt[nev]
-		ev = (ev[., (1, 2)], rem_event_dt(ev, start), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)))
+		ev = (ev[., (1, 2)], rem_event_dt(ev, start), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)), (cols(ev) >= 5 ? ev[., 5] : J(nev, 0, .)))
 	}
-	else ev = (ev[., (1, 2)], J(nev, 1, 0), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)))
+	else ev = (ev[., (1, 2)], J(nev, 1, 0), (cols(ev) >= 4 ? ev[., 4] : J(nev, 1, 1)), (cols(ev) >= 5 ? ev[., 5] : J(nev, 0, .)))
 	// the risk set: actor windows (first and last event number at which an actor is in the risk set) and dyad mask
 	win = J(0, 0, .)
 	if (rows(entry) > 0) {

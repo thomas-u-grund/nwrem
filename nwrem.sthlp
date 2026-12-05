@@ -170,6 +170,9 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt totaldegsender}, {opt totaldegreceiver}}in-degree plus out-degree of the sender, of the receiver{p_end}
 {synopt:{opt otp}, {opt itp}, {opt osp}, {opt isp}}outgoing and incoming two-paths, outgoing and incoming shared partners: sum over third actors of the smaller of the two weighted counts{p_end}
 {synopt:{opt unique}}count the third actors of {opt otp}, {opt itp}, {opt osp}, {opt isp} instead of summing the smaller weighted count{p_end}
+{synopt:{opt type(varname)}}event types: a numeric variable of the current dataset with one row per event (row i is event i, in the order in which the events were given to {help nwset}); the risk set becomes the set of all (type, sender, receiver) triples{p_end}
+{synopt:{opt considertype(string)}}how the statistics below treat the types: {opt ignore} (default; the history of all events, one coefficient), {opt separate} (one coefficient per type of the past events) or {opt interact} (one coefficient per past type and type of the candidate event){p_end}
+{synopt:{opt fetype}}fixed effects of the event types (a dummy for every type but the first); needs {opt type()}{p_end}
 {synopt:{opt recencycontinue}}1/(t - t' + 1), where t' is the time of the last event of the same dyad (0 if none){p_end}
 {synopt:{opt recencysendsender}}the same with the last time the sender sent an event{p_end}
 {synopt:{opt recencysendreceiver}}the same with the last time the receiver sent an event{p_end}
@@ -307,7 +310,22 @@ Two-mode event networks are refused (error 198).
 cancels in the ordinal likelihood's own normalization (as the baseline of a Cox model), so {opt baseline}
 is estimable with the waiting-time likelihood ({opt interval}) only; with the ordinal likelihood it is reported
 as not identified.
-Not implemented: typed events (the event data of {cmd:nwset} carry no event type).
+
+{pstd}
+{bf:Typed events}: {opt type(varname)} names a numeric variable of the current dataset that holds the type of each event, one row per
+event. The events are taken in the order in which they were given to {help nwset} (row {it:i} of the dataset is event {it:i}; the
+events are then sorted by time like all events), and every distinct value is a type. The model is the tie-oriented model for events
+of several types: the risk set is the set of triples (type, sender, receiver) and the probability of an event is proportional to the
+exponential of the linear predictor of its triple, as in {cmd:remify(..., extend_riskset_by_type = TRUE)} followed by
+{cmd:remstats()} with {cmd:consider_type} and {cmd:FEtype()}. {opt fetype} adds a dummy for every type but the first (the first value
+of the variable is the reference). With {opt considertype(ignore)} each history statistic counts the past events of all types; with
+{opt considertype(separate)} it is replaced by one statistic per type (the past events of that type) and with
+{opt considertype(interact)} by one statistic per pair (type of the past events, type of the candidate event); the coefficients are
+named {cmd:inertia_t}{it:v}, {cmd:inertia_t}{it:v}{cmd:_t}{it:w} and {cmd:fetype_t}{it:v} after the values {it:v}, {it:w} of the
+variable. Typed events work with the history statistics ({opt inertia}, {opt reciprocity}, the degree, two-path and recency
+statistics, {opt baseline}), with {opt fetype}, and with both likelihoods. They cannot be combined with the 27 effects of relevent,
+covariates, {opt riskset()}, {opt entry()}, {opt exit()}, {opt memory()}, {opt scaling()}, {opt sampnum()}, {opt actor()},
+{opt undirected}, {opt evweight}, or {cmd:estat residuals} and {cmd:estat simulate}.
 
 {pstd}
 {bf:Waiting-time likelihood.} With {opt interval} the model is the full continuous-time model of Butts (2008): the
@@ -553,6 +571,31 @@ ordered pairs are given explicitly - see the note on symmetry above):{p_end}
 	{cmd:. nwrem chat, inertia reciprocity condition(1)}
 	{cmd:. estat residuals, noplot}
 	{cmd:. estat simulate, nsim(10) nstart(1)}
+
+{pstd}Events of several types: the variable {cmd:type} holds the type of each event, one row per event, in the order in which the events were given
+to {cmd:nwset}; the types enter the model as a risk set of (type, sender, receiver) triples:{p_end}
+
+	{cmd:. clear}
+	{cmd:. input sender receiver t type}
+	{cmd:. 1 2 1 1}
+	{cmd:. 1 3 2 2}
+	{cmd:. 2 1 3 1}
+	{cmd:. 1 2 4 2}
+	{cmd:. 3 2 5 1}
+	{cmd:. 2 3 6 2}
+	{cmd:. 1 3 7 1}
+	{cmd:. 3 1 8 2}
+	{cmd:. 2 1 9 1}
+	{cmd:. 1 3 10 2}
+	{cmd:. 3 2 11 1}
+	{cmd:. 2 3 12 2}
+	{cmd:. end}
+	{cmd:. tempfile typedevents}
+	{cmd:. save `typedevents'}
+	{cmd:. nwset sender receiver, eventtime(t) directed name(typed) dropvars}
+	{cmd:. use `typedevents', clear}
+	{cmd:. nwrem typed, type(type) fetype inertia reciprocity condition(1)}
+	{cmd:. nwrem typed, type(type) fetype inertia considertype(separate) condition(1)}
 
 {pstd}Use the times between the events (the waiting-time likelihood), conditioning on the first five events, with the end of the
 observation at time 12:{p_end}
