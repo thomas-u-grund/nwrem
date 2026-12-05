@@ -107,3 +107,10 @@ replace x = . in 2
 capture nwrem ev, tvsend(x) tvid(actor) tvtime(time)
 assert _rc == 416
 di "PASS nwrem remstats effects"
+
+* rrankSend() and rrankReceive() of remstats are the effects rsndsnd and rrecsnd (relevent's RSndSnd, RRecSnd)
+import delimited using "dev/rem_remstats_events.csv", clear
+nwset sender receiver, eventtime(time) directed name(ev2)
+nwrem ev2, rsndsnd rrecsnd condition(1)
+chk 1e-5 -404.4205988446 rsndsnd 0.1631177946 rrecsnd -0.1365124244
+di "PASS rrank effects equal rsndsnd and rrecsnd"
