@@ -118,7 +118,7 @@ real scalar RemNativeAvailable()
 	return(fileexists(p))
 }
 
-real scalar REM_PROTOCOL_NEEDED() return(2)
+real scalar REM_PROTOCOL_NEEDED() return(3)
 
 /*
 	The events sorted by time. Events with the SAME time keep the order in which the network lists them (the row number is the
@@ -161,6 +161,7 @@ class RemNat {
 	real scalar cy
 	real rowvector cg, ckeep
 	real matrix cH
+	real colvector abst  // absolute event times of the sorted events (needed by the extended effects)
 	string scalar origframe
 
 	void open()
@@ -225,16 +226,17 @@ void RemNat::close()
 void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real scalar mode, real scalar ncond,
 		real scalar dtc, real matrix CS, real matrix CR, real matrix CI, real matrix CE, real matrix mask, real matrix win)
 {
-	real scalar nev, k, ncs, ncr, nci, nce, c, need
+	real scalar nev, k, ncs, ncr, nci, nce, c, need, nx
 	real rowvector hdr
 	real matrix Cz
+	external real rowvector REM_EXT
 
 	nev = rows(ev)
 	ncs = rows(CS)
 	ncr = rows(CR)
 	nci = rows(CI)
 	nce = (rows(CE) == n ? cols(CE) / n : 0)
-	hdr = J(1, 48, 0)
+	hdr = J(1, 160, 0)
 	hdr[1] = REM_PROTOCOL_NEEDED()
 	hdr[2] = n
 	hdr[3] = nev
@@ -249,7 +251,21 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	hdr[12] = (rows(win) > 0)
 	hdr[13] = 0
 	hdr[17..43] = active
+	// extended effects (remstats statistics): REM_EXT = (memory mode, value 1, value 2, 32 flags, 32 scaling codes, 32 unique flags, 1 = actual event times for the memory with the ordinal likelihood)
+	nx = 0
+	if (cols(REM_EXT) == 100) {
+		nx = sum(REM_EXT[4..35] :!= 0)
+		if (nx > 0) {
+			if (rows(abst) != nev) _error("nwrem: the extended effects need the event times (internal error).")
+			hdr[49..51] = REM_EXT[1..3]
+			hdr[52] = 1
+			hdr[57..88] = REM_EXT[4..35]
+			hdr[89..120] = REM_EXT[36..67]
+			hdr[121..152] = REM_EXT[68..99]
+		}
+	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
+	if (nx > 0) blob0 = blob0 \ abst
 	if (ncs > 0) blob0 = blob0 \ vec(CS')
 	if (ncr > 0) blob0 = blob0 \ vec(CR')
 	if (nci > 0) blob0 = blob0 \ vec(CI')
@@ -267,7 +283,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	if (rows(win) > 0) blob0 = blob0 \ vec(win')
 	blob = blob0
 	L = rows(blob)
-	Pall = sum(active[1..8]) + ncs * active[9] + ncr * active[10] + nci * active[11] + nce * active[12] + sum(active[13..18]) + (n - 1) * sum(active[19..21]) + sum(active[22..27])
+	Pall = sum(active[1..8]) + ncs * active[9] + ncr * active[10] + nci * active[11] + nce * active[12] + sum(active[13..18]) + (n - 1) * sum(active[19..21]) + sum(active[22..27]) + nx
 	Pt = Pall
 	need = max((L, 4 + 2 * Pall + Pall * Pall, 230))
 	if (need > st_nobs()) st_addobs(need - st_nobs())
@@ -569,6 +585,15 @@ real scalar rem_nat_optimize(pointer(class RemNat scalar) scalar pN, real rowvec
 	return(1)
 }
 
+// the time that memory and recency effects use: the event times (waiting-time likelihood, or REM_EXT's last cell = 1) or the order of the events
+real colvector rem_ext_time(real colvector tt, real scalar interval)
+{
+	external real rowvector REM_EXT
+
+	if (cols(REM_EXT) == 100) if (REM_EXT[100] == 0) return(1::rows(tt))
+	return(tt)
+}
+
 // the time since the previous event of every event of the sorted event matrix (the first: since the start of the observation)
 real colvector rem_event_dt(real matrix ev, real scalar start)
 {
@@ -587,8 +612,9 @@ void rem_prep(real matrix eventmat, real scalar n, real rowvector active, real m
 {
 	real scalar nev, k, c
 	real colvector lo, hi
+	external real rowvector REM_EXT
 
-	if (sum(active) == 0) _error("nwrem: at least one effect must be selected.")
+	if (sum(active) == 0 & !(cols(REM_EXT) == 100 ? sum(REM_EXT[4..35] :!= 0) > 0 : 0)) _error("nwrem: at least one effect must be selected.")
 	ev = rem_sorted_events(eventmat)
 	nev = rows(ev)
 	if (ncond < 0 | ncond >= nev | ncond != floor(ncond)) {
@@ -680,6 +706,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 	nev = rows(ev)
 	NT = RemNat()
 	NT.open()
+	NT.abst = rem_ext_time(tt, interval)
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	NT.prior = opts[5]
 	NT.pmean = opts[6]
@@ -768,6 +795,7 @@ void RemDiag(real matrix eventmat, real scalar n, real rowvector active,
 	nev = rows(ev)
 	NT = RemNat()
 	NT.open()
+	NT.abst = rem_ext_time(tt, interval)
 	NT.setupx(ev, n, active, interval, ncond, dtc, CS, CR, CI, CE, mask, win)
 	if (cols(b) != NT.Pall) {
 		NT.close()

@@ -25,6 +25,9 @@ program nwrem, eclass
 	}
 	syntax [anything(name=netname)] [, NODSND NIDREC NIDSND NODREC NTDEGSND NTDEGREC FRPSNDSND FRRECSND COVSND(varlist numeric) COVREC(varlist numeric) COVINT(varlist numeric) COVEVENT(string) COVMATch(string) SAME(varlist numeric) DIFFerence(varlist numeric) SIGNEDDIFFerence(varlist numeric) AVErage(varlist numeric) MINimum(varlist numeric) MAXimum(varlist numeric) RSNDSND RRECSND ///
 		OTPSND ITPSND OSPSND ISPSND FESND FEREC FEINT PSABBA PSABBY PSABXA PSABXB PSABXY PSABAY ///
+		INERTIA RECIPROCITY INDEGSENDER INDEGRECEIVER OUTDEGSENDER OUTDEGRECEIVER TOTALDEGSENDER TOTALDEGRECEIVER OTP ITP OSP ISP ///
+		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
+		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) *]
 	// display options of the coefficient table (ci, level(), noci, nopvalues, cformat(), ...); any other option is
@@ -156,6 +159,125 @@ program nwrem, eclass
 		}
 		local __nwrem_sep ","
 	}
+
+	// extended effects: the tie statistics of the R package remstats for directed events (history of weighted event counts,
+	// recency); the memory (memory(), memvalue()), the scaling and unique apply to all of them. They are evaluated by the dense
+	// evaluator of the plugin and come after the effects above in the coefficient table.
+	local __nwrem_xnames "inertia reciprocity indegsender indegreceiver outdegsender outdegreceiver totaldegsender totaldegreceiver otp itp osp isp recencycontinue recencysendsender recencysendreceiver recencyreceivesender recencyreceivereceiver baseline"
+	local __nwrem_xlabs ""
+	local __nwrem_xflags ""
+	local __nwrem_xscal ""
+	local __nwrem_xuniq ""
+	local __nwrem_nx = 0
+	local __nwrem_xq = 0
+	// scaling(none|prop|std) for all of them, or scaling(inertia=prop outdegsender=std ...) effect by effect (the others: none)
+	local __nwrem_scalall "none"
+	if `"`scaling'"' != "" {
+		if strpos(`"`scaling'"', "=") > 0 {
+			foreach __nwrem_t of local scaling {
+				gettoken __nwrem_tn __nwrem_tv : __nwrem_t, parse("=")
+				local __nwrem_tv = strlower(substr("`__nwrem_tv'", 2, .))
+				local __nwrem_tn = strlower("`__nwrem_tn'")
+				if !`: list __nwrem_tn in __nwrem_xnames' | !inlist("`__nwrem_tv'", "none", "prop", "std") {
+					di as error "{p 0 0 2}scaling(): {bf:`__nwrem_t'} is not {it:effect}{bf:=none}, {bf:=prop} or {bf:=std} of an extended effect.{p_end}"
+					error 198
+				}
+				local __nwrem_sc_`__nwrem_tn' "`__nwrem_tv'"
+			}
+		}
+		else {
+			local __nwrem_scalall = strlower(`"`scaling'"')
+			if !inlist("`__nwrem_scalall'", "none", "prop", "std") {
+				di as error "scaling() must be {bf:none}, {bf:prop} or {bf:std}, or a list such as {bf:inertia=prop outdegsender=std}"
+				error 198
+			}
+		}
+	}
+	local __nwrem_memmode = cond(`"`memory'"' == "", "full", strlower(`"`memory'"'))
+	if !inlist("`__nwrem_memmode'", "full", "window", "decay", "interval") {
+		di as error "memory() must be {bf:full}, {bf:window}, {bf:decay} or {bf:interval}"
+		error 198
+	}
+	local __nwrem_nmv : word count `memvalue'
+	if "`__nwrem_memmode'" == "full" & `__nwrem_nmv' > 0 {
+		di as error "memvalue() belongs to memory(window), memory(decay) or memory(interval)"
+		error 198
+	}
+	if inlist("`__nwrem_memmode'", "window", "decay") & `__nwrem_nmv' != 1 {
+		di as error "memory(`__nwrem_memmode') needs one value in memvalue()"
+		error 198
+	}
+	if "`__nwrem_memmode'" == "interval" & `__nwrem_nmv' != 2 {
+		di as error "memory(interval) needs two values in memvalue(): the lower and the upper limit"
+		error 198
+	}
+	local __nwrem_mv1 = 0
+	local __nwrem_mv2 = 0
+	if `__nwrem_nmv' >= 1 local __nwrem_mv1 : word 1 of `memvalue'
+	if `__nwrem_nmv' == 2 local __nwrem_mv2 : word 2 of `memvalue'
+	if "`__nwrem_memmode'" == "interval" {
+		if `__nwrem_mv1' < 0 | `__nwrem_mv2' <= `__nwrem_mv1' {
+			di as error "memvalue() for memory(interval) must satisfy 0 <= lower < upper"
+			error 198
+		}
+	}
+	else if `__nwrem_nmv' == 1 {
+		if `__nwrem_mv1' <= 0 {
+			di as error "memvalue() must be positive"
+			error 198
+		}
+	}
+	// the time of the memory and recency effects: with the ordinal likelihood remstats counts events (the order of the events is the
+	// time), with the waiting-time likelihood it uses the event times; memtime(actual) uses the event times also with the ordinal likelihood
+	local __nwrem_tflag = `__nwrem_interval'
+	if `"`memtime'"' != "" {
+		if !inlist(strlower(`"`memtime'"'), "order", "actual") {
+			di as error "memtime() must be {bf:order} or {bf:actual}"
+			error 198
+		}
+		local __nwrem_tflag = (strlower(`"`memtime'"') == "actual")
+	}
+	local __nwrem_mmode = cond("`__nwrem_memmode'" == "full", 0, cond("`__nwrem_memmode'" == "window", 1, cond("`__nwrem_memmode'" == "decay", 2, 3)))
+	foreach __nwrem_xe of local __nwrem_xnames {
+		local __nwrem_xfl = ("``__nwrem_xe''" != "")
+		local __nwrem_xflags "`__nwrem_xflags'`=cond(`__nwrem_xq' > 0, ",", "")'`__nwrem_xfl'"
+		local __nwrem_xsc = 0
+		local __nwrem_xun = 0
+		local __nwrem_scal = cond("`__nwrem_sc_`__nwrem_xe''" != "", "`__nwrem_sc_`__nwrem_xe''", "`__nwrem_scalall'")
+		if `__nwrem_xfl' {
+			local __nwrem_nx = `__nwrem_nx' + 1
+			local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_xe'"
+			if `__nwrem_xq' <= 7 local __nwrem_xsc = cond("`__nwrem_scal'" == "prop", 1, cond("`__nwrem_scal'" == "std", 2, 0))
+			else if `__nwrem_xq' <= 11 {
+				if "`__nwrem_scal'" == "prop" {
+					di as error "{p 0 0 2}scaling(prop) is not defined for {bf:`__nwrem_xe'}; use scaling(none) or scaling(std).{p_end}"
+					error 198
+				}
+				local __nwrem_xsc = cond("`__nwrem_scal'" == "std", 2, 0)
+				local __nwrem_xun = ("`unique'" != "")
+			}
+			else {
+				if "`__nwrem_scal'" != "none" & `__nwrem_xfl' {
+					di as error "{p 0 0 2}scaling() is not defined for {bf:`__nwrem_xe'} (recency statistics have no scaling).{p_end}"
+					error 198
+				}
+			}
+		}
+		local __nwrem_xscal "`__nwrem_xscal'`=cond(`__nwrem_xq' > 0, ",", "")'`__nwrem_xsc'"
+		local __nwrem_xuniq "`__nwrem_xuniq'`=cond(`__nwrem_xq' > 0, ",", "")'`__nwrem_xun'"
+		local __nwrem_xq = `__nwrem_xq' + 1
+	}
+	if `__nwrem_nx' == 0 & (`"`memory'`memvalue'`scaling'`memtime'"' != "" | "`unique'" != "") {
+		di as error "{p 0 0 2}memory(), memvalue(), scaling() and unique belong to the extended effects ({bf:inertia}, {bf:reciprocity}, the degree, two-path and recency effects of the remstats family); none is selected.{p_end}"
+		error 198
+	}
+	if "`unique'" != "" & `"`otp'`itp'`osp'`isp'"' == "" {
+		di as error "unique applies to otp, itp, osp and isp"
+		error 198
+	}
+	local __nwrem_nactive = `__nwrem_nactive' + `__nwrem_nx'
+	local __nwrem_extset "REM_EXT = J(1, 0, .)"
+	if `__nwrem_nx' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag')"
 	if `__nwrem_nactive' == 0 {
 		di as error "{p 0 0 2}nwrem requires at least one effect: {bf:nodsnd} {bf:nidrec} {bf:nidsnd} {bf:nodrec} {bf:ntdegsnd} {bf:ntdegrec} {bf:frpsndsnd} {bf:frrecsnd} {bf:covsnd()} {bf:covrec()} {bf:covint()} {bf:covevent()} {bf:rsndsnd} {bf:rrecsnd} {bf:otpsnd} {bf:itpsnd} {bf:ospsnd} {bf:ispsnd} {bf:fesnd} {bf:ferec} {bf:feint} {bf:psabba} {bf:psabby} {bf:psabxa} {bf:psabxb} {bf:psabxy} {bf:psabay} (see {help nwrem} for what each computes).{p_end}"
 		error 198
@@ -319,6 +441,7 @@ program nwrem, eclass
 		}
 		else local __nwrem_labs "`__nwrem_labs' `__nwrem_e'"
 	}
+	local __nwrem_labs "`__nwrem_labs'`__nwrem_xlabs'"
 	local __nwrem_collabs "`__nwrem_labs'"
 
 	if `"`seed'"' != "" {
@@ -360,6 +483,7 @@ program nwrem, eclass
 	// Hidden option nwxdiag(#): used by estat (nwrem_estat.ado) to re-run the data preparation of this fit and evaluate the
 	// diagnostics at the stored coefficients (matrix __nwrem_dgb) instead of fitting; # is the size of the top-k set. The results
 	// are left in the matrices __nwrem_dgdg, __nwrem_dgact and the scalars __nwrem_dgfinal, __nwrem_dgncond; e() is not touched.
+	mata: `__nwrem_extset'
 	if `"`nwxdiag'"' != "" {
 		local __nwrem_frame = c(frame)
 		capture noisily mata: RemDiag(`__nwrem_events', `nodes', (`__nwrem_active'), `__nwrem_CS', `__nwrem_CR', `__nwrem_CI', `__nwrem_covevmat', `__nwrem_mask', `__nwrem_entry', `__nwrem_exit', (`__nwrem_interval', `__nwrem_cond', `__nwrem_start', `__nwrem_end', 0, 0, 100, 4), st_matrix("__nwrem_dgb"), `nwxdiag', "__nwrem_dg")
@@ -367,6 +491,7 @@ program nwrem, eclass
 		if "`c(frame)'" != "`__nwrem_frame'" quietly frame change `__nwrem_frame'
 		capture frame drop __nwrem_native
 		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
+		capture mata: REM_EXT = J(1, 0, .)
 		exit `__nwrem_rc'
 	}
 
@@ -378,6 +503,7 @@ program nwrem, eclass
 	if "`c(frame)'" != "`__nwrem_frame'" quietly frame change `__nwrem_frame'
 	capture frame drop __nwrem_native
 	capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
+	capture mata: REM_EXT = J(1, 0, .)
 	if `__nwrem_rc' {
 		capture matrix drop __nwrem_b
 		capture matrix drop __nwrem_V
