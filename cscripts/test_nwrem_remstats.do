@@ -189,3 +189,21 @@ assert e(ll) != `ll1'
 nwrem ev3, nodsnd nidrec condition(1) sampnum(10)
 assert e(ll) < 0
 di "PASS case-control sampling"
+
+* actor-oriented model (remstats model = "actor"): the sender stage and the receiver stage are fitted separately
+import delimited using "dev/rem_remstats_events.csv", clear
+nwset sender receiver, eventtime(time) directed name(ev4)
+nwrem ev4, actor(sender) outdegsender indegsender recencysendsender condition(1)
+chk 1e-5 -212.4973296790 outdegsender -0.0189806288 indegsender -0.0551181846 recencysendsender 0.3325236020
+di "PASS actor-oriented sender stage"
+nwrem ev4, actor(receiver) inertia reciprocity indegreceiver otp condition(1)
+chk 1e-5 -188.0474696837 inertia -0.3283529568 reciprocity -0.0701038587 indegreceiver 0.1104472953 otp -0.2160990610
+di "PASS actor-oriented receiver stage"
+nwrem ev4, actor(sender) baseline outdegsender indegsender interval condition(1)
+chk 3e-4 -404.0400096595 baseline -2.1101579982 outdegsender -0.0004989335 indegsender -0.0285642529
+di "PASS actor-oriented sender stage, waiting-time likelihood"
+capture nwrem ev4, actor(receiver) inertia interval
+assert _rc == 198
+capture nwrem ev4, actor(both) inertia
+assert _rc == 198
+di "PASS actor-oriented model"

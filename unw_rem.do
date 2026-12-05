@@ -276,6 +276,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	if (cols(REM_EXT) == 104) {
 		hdr[153] = REM_EXT[102]
 		hdr[154] = REM_EXT[103]
+		hdr[155] = REM_EXT[104]
 	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
 	if (nx > 0) blob0 = blob0 \ abst
@@ -861,7 +862,7 @@ void RemFitX(real matrix eventmat, real scalar n, real rowvector active,
 			ll0 = y0
 		}
 	}
-	else if (rows(mask) == 0 & rows(entry) == 0) {
+	else if (rows(mask) == 0 & rows(entry) == 0 & !(cols(REM_EXT) == 104 ? REM_EXT[104] > 0 : 0)) {
 		ntot = nev
 		ll0 = ln(ntot / (endt - start) / (n * (n - 1))) * (ntot - ncond) - ntot / (endt - start) * (ncond == 0 ? endt - start : endt - tt[ncond])
 	}

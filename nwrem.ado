@@ -28,7 +28,7 @@ program nwrem, eclass
 		INERTIA RECIPROCITY INDEGSENDER INDEGRECEIVER OUTDEGSENDER OUTDEGRECEIVER TOTALDEGSENDER TOTALDEGRECEIVER OTP ITP OSP ISP ///
 		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
 		TVID(varname) TVTIME(varname numeric) TVSEND(varlist numeric) TVRECEIVE(varlist numeric) TVSAME(varlist numeric) TVDIFFERENCE(varlist numeric) TVSIGNEDDIFFERENCE(varlist numeric) TVAVERAGE(varlist numeric) TVMINIMUM(varlist numeric) TVMAXIMUM(varlist numeric) ///
-		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ///
+		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ACTOR(string) ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) NWXSIM(string) *]
@@ -375,7 +375,20 @@ program nwrem, eclass
 		di as error "sampnum() must be a positive integer and belongs to the ordinal likelihood (not {bf:interval})"
 		error 198
 	}
-	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag', `__nwrem_evw', `__nwrem_sampn', `__nwrem_sampseed', 0)"
+	local __nwrem_aom = 0
+	if `"`actor'"' != "" {
+		local actor = strlower(`"`actor'"')
+		if !inlist("`actor'", "sender", "receiver") {
+			di as error "actor() must be {bf:sender} or {bf:receiver}"
+			error 198
+		}
+		if "`actor'" == "receiver" & "`interval'" != "" {
+			di as error "the receiver stage of the actor-oriented model has the ordinal likelihood only (no {bf:interval})"
+			error 198
+		}
+		local __nwrem_aom = cond("`actor'" == "sender", 1, 2)
+	}
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 local __nwrem_extset "REM_EXT = (`__nwrem_mmode', `__nwrem_mv1', `__nwrem_mv2', (`__nwrem_xflags', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xscal', J(1, `=32-`__nwrem_xq'', 0)), (`__nwrem_xuniq', J(1, `=32-`__nwrem_xq'', 0)), `__nwrem_tflag', `__nwrem_evw', `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom')"
 	if `__nwrem_nactive' == 0 {
 		di as error "{p 0 0 2}nwrem requires at least one effect: {bf:nodsnd} {bf:nidrec} {bf:nidsnd} {bf:nodrec} {bf:ntdegsnd} {bf:ntdegrec} {bf:frpsndsnd} {bf:frrecsnd} {bf:covsnd()} {bf:covrec()} {bf:covint()} {bf:covevent()} {bf:rsndsnd} {bf:rrecsnd} {bf:otpsnd} {bf:itpsnd} {bf:ospsnd} {bf:ispsnd} {bf:fesnd} {bf:ferec} {bf:feint} {bf:psabba} {bf:psabby} {bf:psabxa} {bf:psabxb} {bf:psabxy} {bf:psabay} (see {help nwrem} for what each computes).{p_end}"
 		error 198
@@ -605,9 +618,9 @@ program nwrem, eclass
 		mata: REM_TVT = st_data(., "`tvtime'")
 		mata: REM_TVV = st_data(., "`__nwrem_tvvars'")
 	}
-	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 {
+	if `__nwrem_nx' > 0 | `__nwrem_sampn' > 0 | `__nwrem_aom' > 0 {
 		if `__nwrem_nx' == 0 {
-			local __nwrem_extset "REM_EXT = (0, 0, 0, J(1, 96, 0), 0, 0, `__nwrem_sampn', `__nwrem_sampseed', 0)"
+			local __nwrem_extset "REM_EXT = (0, 0, 0, J(1, 96, 0), 0, 0, `__nwrem_sampn', `__nwrem_sampseed', `__nwrem_aom')"
 			mata: `__nwrem_extset'
 		}
 	}
@@ -715,7 +728,11 @@ program nwrem, eclass
 	else if `__nwrem_bayes' == 2 local __nwrem_meth "Bayesian, posterior mean of `draws' SIR draws"
 	else if `__nwrem_prior' local __nwrem_meth "posterior mode"
 	else local __nwrem_meth "MLE"
-	ereturn local title "Relational event model (`__nwrem_lik', `__nwrem_meth')"
+	if `__nwrem_aom' > 0 {
+		ereturn local title "Actor-oriented relational event model, `actor' stage (`__nwrem_lik', `__nwrem_meth')"
+		ereturn local actor "`actor'"
+	}
+	else ereturn local title "Relational event model (`__nwrem_lik', `__nwrem_meth')"
 	ereturn local lik = cond(`__nwrem_interval', "interval", "ordinal")
 	ereturn local depvar "`netname'"
 	ereturn scalar N = `nevents'

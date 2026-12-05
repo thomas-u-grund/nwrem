@@ -94,6 +94,7 @@ typedef int64_t nwint;
 #define XH_HASW 53        /* 1 = a block of m event weights follows the user statistics */
 #define XH_NUS 54         /* number of user statistics (blocks of (m+1) x n x n values after the time-varying covariates) */
 #define XH_NINT 55        /* number of interactions (pairs of extended parameters, after the event weights) */
+#define XH_AOM 154        /* actor-oriented model: 0 = dyad model, 1 = sender stage (the sender is chosen), 2 = receiver stage (the receiver is chosen given the sender) */
 #define XH_SAMP 152       /* sampling of the risk set: number of non-events per event (0 = none), then the seed */
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
 #define XH_FLAG 56        /* NXMAX flags of the extended effects, then NXMAX scaling codes (0 none, 1 prop, 2 std), then NXMAX unique flags */
@@ -108,7 +109,7 @@ typedef struct {
 	int act[NEFF];
 	int hasmask, haswin, hasdrop;
 	int memmode, hast, ntv, xact[NXMAX], xscal[NXMAX], xuniq[NXMAX];
-	int hasw, nus, nint, sampnum, nextb, *extq, *extc;
+	int hasw, nus, nint, sampnum, aom, nextb, *extq, *extc;
 	double sampseed;
 	const double *usx, *evw, *intab;   /* nus blocks of (m+1) x n x n; m event weights; 2 * nint ordinals of extended parameters */
 	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
@@ -724,7 +725,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	memset(&st, 0, sizeof(State));
 	if (state_init(sp, &st, theta)) { state_free(&st); rc = 909; goto fin; }
 	if (st.row) for (j = 0; j < n; j++) refresh_row(&st, j);
-	if ((nFE > 0 || nD > 0 || (sp->sampnum > 0 && !DG_out)) && !dense) { rc = 1; goto fin; }       /* the fast evaluator does not do the fixed effects or the extended effects */
+	if ((nFE > 0 || nD > 0 || (sp->sampnum > 0 && !DG_out) || sp->aom > 0) && !dense) { rc = 1; goto fin; }       /* the fast evaluator does not do the fixed effects or the extended effects */
 	if (sp->sampnum > 0 && !DG_out) {
 		swt = (double *)calloc(unn * unn, sizeof(double)); scand = (int32_t *)calloc(unn * unn, sizeof(int32_t));
 		if (!swt || !scand) { rc = 909; goto fin; }
@@ -771,7 +772,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 		for (p = 0; p < P; p++) gacc[p] = 0.0;
 		for (i = 0; i <= m; i++) {
 			int isev = (i < m), counted;
-			nwint s = 0, r = 0, ja;
+			nwint s = 0, r = 0, ja, rreal = 0;
 			double Ma, Mb, Z0 = 0.0, Zc = 0.0, Zt, lr = 0.0, lsr_sig = 0.0, logZ, dt = 0.0, idx = (double)(i + 1);
 			double prior = (double)i;
 
@@ -780,6 +781,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			if (isev) { s = (nwint)sp->ev[3 * i] - 1; r = (nwint)sp->ev[3 * i + 1] - 1; dt = sp->ev[3 * i + 2]; }
 			else dt = sp->dtc;
 			(void)ja;
+			if (sp->aom == 1 && isev) { rreal = r; r = (s == 0) ? 1 : 0; }
 			if (needshare) {
 				for (j = 0; j < n; j++) {
 					if (i == 0) { od[j] = fb; idg[j] = fb; td[j] = fb; }
@@ -1087,6 +1089,8 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						double v;
 						int32_t ps;
 						if (j == k || !actS[k]) continue;
+						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
+						if (sp->aom == 2 && isev && j != s) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
@@ -1105,6 +1109,8 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						int32_t ps;
 						int f[4], nf = 0, u;
 						if (j == k || !actS[k]) continue;
+						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
+						if (sp->aom == 2 && isev && j != s) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
@@ -1208,6 +1214,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					DG_res[(size_t)i * 2 * (size_t)P + (size_t)P + (size_t)p] = E2[(size_t)p * P + p] - Ea[p] * Ea[p];
 				}
 			}
+			if (sp->aom == 1 && isev) r = rreal;
 			if (isev) {
 				if (state_update(&st, s, r)) { rc = 909; goto done; }
 				if (st.row) {
@@ -1262,9 +1269,9 @@ static int spec_read(Spec *sp, nwint L) {
 	}
 	sp->ntv = (int)sp->blob[XH_NTV];
 	sp->hasw = (int)sp->blob[XH_HASW]; sp->nus = (int)sp->blob[XH_NUS]; sp->nint = (int)sp->blob[XH_NINT];
-	sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
+	sp->aom = (int)sp->blob[XH_AOM]; sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
 	sp->extq = NULL; sp->extc = NULL;
-	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0) return 198;
+	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0 || sp->aom < 0 || sp->aom > 2) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;
 	if (sp->n * sp->n > 2000000000LL) { SF_error("rem_sim: too many actors\n"); return 198; }
 	if (sp->mode != 0 && sp->mode != 1) return 198;

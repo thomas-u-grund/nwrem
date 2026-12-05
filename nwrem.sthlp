@@ -87,6 +87,7 @@
 {opt users:tat(namelist)}
 {opt interact:ions(string)}
 {opt evw:eight}
+{opt actor(sender|receiver)}
 {opt sampn:um(#)}
 {opt mem:ory(full|window|decay|interval)}
 {opt memv:alue(# [#])}
@@ -175,6 +176,7 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt tiecov(varlist)}}tie (dyad) covariates, time-varying: the data in memory has one row per dyad and change, with {opt tieid1()} (sender), {opt tieid2()} (receiver), {opt tietime()} (time from which the value holds) and the covariates; a dyad without a row has the value 0 until its first row (remstats {bf:tie}){p_end}
 {synopt:{opt userstat(namelist)}}user statistics: Mata matrices with one row per event (in time order) and n*n columns (row by row, the cell of sender j and receiver k is column (j-1)*n+k); the statistic at the event (remstats {bf:userStat}). A constant statistic over dyads gives an event covariate, usable in interactions{p_end}
 {synopt:{opt interactions(string)}}products of two coefficients of the extended effects (as named in the table), written {it:a}{bf:*}{it:b}, for example {bf:inertia*tvsend_x}; both main effects must be in the model{p_end}
+{synopt:{opt actor(stage)}}actor-oriented model (remstats {bf:model = "actor"}): {bf:sender} fits the choice of the sender among all actors (or, with {opt interval}, the sender rates) with sender effects ({opt outdegsender}, {opt indegsender}, {opt totaldegsender}, {opt recencysendsender}, {opt recencyreceivesender}, {opt tvsend}, {opt nodsnd}, {opt nidsnd}, ...); {bf:receiver} fits the choice of the receiver given the observed sender with dyad and receiver effects. The two stages are separate fits; the log likelihood of the model is the sum of the two{p_end}
 {synopt:{opt evweight}}weights the history by the value of the events (the third variable of {cmd:nwset ... , eventtime()}); remify's weight column{p_end}
 {synopt:{opt sampnum(#)}}case-control sampling of the risk set: each event is compared with the observed dyad and # randomly chosen other dyads, weighted by the risk set size; {opt seed()} fixes the draw. Ordinal likelihood only{p_end}
 {synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
@@ -298,7 +300,7 @@ Two-mode event networks are refused (error 198).
 cancels in the ordinal likelihood's own normalization (as the baseline of a Cox model), so {opt baseline}
 is estimable with the waiting-time likelihood ({opt interval}) only; with the ordinal likelihood it is reported
 as not identified.
-Not implemented: simulation of event sequences, typed events, undirected events, actor-oriented models.
+Not implemented: typed events, undirected events.
 
 {pstd}
 {bf:Waiting-time likelihood.} With {opt interval} the model is the full continuous-time model of Butts (2008): the
