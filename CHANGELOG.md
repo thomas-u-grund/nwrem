@@ -6,6 +6,7 @@ project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Extended effects of the remstats family:** `inertia`, `reciprocity`, `indegsender`, `indegreceiver`, `outdegsender`, `outdegreceiver`, `totaldegsender`, `totaldegreceiver`, `otp`, `itp`, `osp`, `isp` (with `unique`), `recencycontinue`, `recencysendsender`, `recencysendreceiver`, `recencyreceivesender`, `recencyreceivereceiver` and `baseline` (waiting-time likelihood), with `memory(full|window|decay|interval)`, `memvalue()`, `memtime(order|actual)` and `scaling(none|prop|std)` (also per effect). The estimates agree with maximum likelihood on the statistics of remstats 4.1.0 (ordinal and waiting-time likelihood). Plugin protocol 3 (the Mata library and the plugin are rebuilt; install both).
 - **Pairwise covariates from per-actor variables:** `same()`, `difference()` (absolute difference), `signeddifference()`, `average()`, `minimum()` and `maximum()` build the pair covariate of sender and receiver from a numeric per-actor variable; they are columns of `covevent()` (fits are identical to passing the same matrix as a network). Follows the dyad statistics of remstats.
 
 ### Changed

@@ -51,6 +51,29 @@
 {opt psabxb}
 {opt psabxy}
 {opt psabay}
+{opt inertia}
+{opt reciprocity}
+{opt indegsender}
+{opt indegreceiver}
+{opt outdegsender}
+{opt outdegreceiver}
+{opt totaldegsender}
+{opt totaldegreceiver}
+{opt otp}
+{opt itp}
+{opt osp}
+{opt isp}
+{opt unique}
+{opt recencycontinue}
+{opt recencysendsender}
+{opt recencysendreceiver}
+{opt recencyreceivesender}
+{opt recencyreceivereceiver}
+{opt baseline}
+{opt mem:ory(full|window|decay|interval)}
+{opt memv:alue(# [#])}
+{opt memt:ime(order|actual)}
+{opt scal:ing(none|prop|std)}
 {opt int:erval}
 {opt start:time(#)}
 {opt end:time(#)}
@@ -110,6 +133,24 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt psabxb}}someone other than A and B sends to B{p_end}
 {synopt:{opt psabxy}}neither actor of the next event is A or B{p_end}
 {synopt:{opt psabay}}A sends again, to someone other than B{p_end}
+{syntab:Extended effects (statistics of the R package remstats)}
+{synopt:{opt inertia}}weighted number of earlier events from the sender to the receiver{p_end}
+{synopt:{opt reciprocity}}weighted number of earlier events from the receiver to the sender{p_end}
+{synopt:{opt indegsender}, {opt indegreceiver}}weighted number of earlier events received by the sender, by the receiver{p_end}
+{synopt:{opt outdegsender}, {opt outdegreceiver}}weighted number of earlier events sent by the sender, by the receiver{p_end}
+{synopt:{opt totaldegsender}, {opt totaldegreceiver}}in-degree plus out-degree of the sender, of the receiver{p_end}
+{synopt:{opt otp}, {opt itp}, {opt osp}, {opt isp}}outgoing and incoming two-paths, outgoing and incoming shared partners: sum over third actors of the smaller of the two weighted counts{p_end}
+{synopt:{opt unique}}count the third actors of {opt otp}, {opt itp}, {opt osp}, {opt isp} instead of summing the smaller weighted count{p_end}
+{synopt:{opt recencycontinue}}1/(t - t' + 1), where t' is the time of the last event of the same dyad (0 if none){p_end}
+{synopt:{opt recencysendsender}}the same with the last time the sender sent an event{p_end}
+{synopt:{opt recencysendreceiver}}the same with the last time the receiver sent an event{p_end}
+{synopt:{opt recencyreceivesender}}the same with the last time the sender received an event{p_end}
+{synopt:{opt recencyreceivereceiver}}the same with the last time the receiver received an event{p_end}
+{synopt:{opt baseline}}a constant: identified by the waiting-time likelihood ({opt interval}) only{p_end}
+{synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
+{synopt:{opt memvalue(# [#])}}the window length, the half-life, or the lower and upper limit{p_end}
+{synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the default with {opt interval}){p_end}
+{synopt:{opt scaling(type)}}{bf:none} (default), {bf:prop} (degrees divided by the total weight, total degrees by twice that, {opt inertia} by the out-degree of the sender, {opt reciprocity} by the in-degree of the sender; 1/(n-1) when that is 0) or {bf:std} (z-score over the risk set); a single word applies to all extended effects, a list such as {bf:inertia=prop outdegsender=std} to the named ones{p_end}
 {syntab:Likelihood and estimation}
 {synopt:{opt interval}}waiting-time (interval) likelihood: the times between events enter the likelihood, so the model describes the rate of events and not only their order; requires strictly increasing event times{p_end}
 {synopt:{opt starttime(#)}}start of the observation, with {opt interval}; default 0{p_end}
@@ -221,11 +262,10 @@ are refused (error 416), and so are self-loops (error 3498); drop such rows befo
 Two-mode event networks are refused (error 198).
 
 {pstd}
-{cmd:nwrem} fits any combination of the effects above (at least one required). There is
-deliberately no intercept option - a term constant across every candidate pair at a given event
-cancels out exactly in the ordinal likelihood's own normalization (the same reason Cox
-proportional-hazards models have no identifiable baseline intercept), and {cmd:relevent} has none
-in its waiting-time model either, so one is never estimable here regardless of what is requested.
+{cmd:nwrem} fits any combination of the effects above (at least one required). A constant term
+cancels in the ordinal likelihood's own normalization (as the baseline of a Cox model), so {opt baseline}
+is estimable with the waiting-time likelihood ({opt interval}) only; with the ordinal likelihood it is reported
+as not identified.
 Not implemented: Bayesian simulation (MCMC and sampling importance resampling), sampling of the risk set,
 simulation of event sequences, goodness-of-fit residuals and covariates that change over time.
 
@@ -375,6 +415,15 @@ There is no slower fallback. If the plugin file of your platform is not installe
 and says which file is missing; if the installed plugin is older than the {cmd:.ado} files (or cannot be loaded), it stops
 with return code 3495. Reinstall the package with {bf:net install nwrem, replace} (and restart Stata) in both cases.
 
+
+{pstd}
+{bf:Extended effects.} {opt inertia} to {opt recencyreceivereceiver} are the tie statistics of the R package remstats for
+directed events (Arena, Mulder and Meijerink-Bosman). They are computed from a weighted history of the events
+before the current one ({opt memory()}), are evaluated by the dense evaluator of the plugin (time proportional to the
+number of events times the square of the number of actors; the two-path effects the cube) and come after the other
+effects in the coefficient table. The first event of the sequence has all statistics 0; remstats leaves it out, so
+{opt condition(1)} gives the same likelihood. The degree-difference, minimum and maximum effects, {bf:totaldegreeDyad} and
+{bf:sp} of remstats are defined there for undirected events only.
 
 {marker estat}{...}
 {title:Postestimation: diagnostics and graphs}
