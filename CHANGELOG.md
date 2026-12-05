@@ -3,6 +3,11 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Help: the link at the top of `nwrem` and `nwrem estat` points to the existing section of `nwtopical` (the old anchor did not exist).
+
 ## [1.7.3] - 2026-12-01
 
 Help files only. No command and no result changes.
