@@ -246,7 +246,7 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 	real scalar nev, k, ncs, ncr, nci, nce, c, need, nx
 	real rowvector hdr
 	real matrix Cz
-	external real rowvector REM_EXT, REM_INT, REM_TYPM
+	external real rowvector REM_EXT, REM_INT, REM_TYPM, REM_TYPD
 
 	nev = rows(ev)
 	ncs = rows(CS)
@@ -299,7 +299,11 @@ void RemNat::setupx(real matrix ev, real scalar n, real rowvector active, real s
 		hdr[159] = REM_TYPM[3]
 	}
 	blob0 = hdr' \ vec(ev[., (1, 2, 3)]')
-	if (hdr[157] > 0) blob0 = blob0 \ ev[., 5]
+	if (hdr[157] > 0) {
+		blob0 = blob0 \ ev[., 5]
+		if (cols(REM_TYPD) != 2 * sum(REM_EXT[4..35])) _error("nwrem: the event type descriptors do not match the statistics (internal error).")
+		blob0 = blob0 \ REM_TYPD'
+	}
 	if (nx > 0) blob0 = blob0 \ abst
 	if (nx > 0) if (hdr[53] > 0) blob0 = blob0 \ vec(tvm')
 	if (nx > 0) if (hdr[55] > 0) blob0 = blob0 \ vec(usm')
@@ -1152,8 +1156,10 @@ void RemSim(real matrix eventmat, real scalar n, real rowvector active,
 		string rowvector nodenames, string scalar pfx)
 {
 	class RemNat scalar NT
-	external real rowvector REM_EXT
+	external real rowvector REM_EXT, REM_TYPM, REM_TYPV
 	real matrix ev, win, out, ev3
+	real colvector typ
+	real scalar typed
 	real colvector tt, res, tim
 	real scalar nev, interval, ncond, start, endt, dtc, k, rc, rep, nsim, nstart, seed
 	string scalar argstr, frm
@@ -1189,8 +1195,9 @@ void RemSim(real matrix eventmat, real scalar n, real rowvector active,
 		errprintf("{p 0 0 2}nwrem: the coefficient vector has %s elements but the model has %s parameters.{p_end}\n", strofreal(cols(b)), strofreal(NT.Pall))
 		exit(503)
 	}
-	out = J(0, 4, .)
-	if (3 * nev + 2 > st_nobs()) st_addobs(3 * nev + 2 - st_nobs())
+	out = J(0, 4 + (cols(REM_TYPM) == 3 ? (REM_TYPM[1] > 0) : 0), .)
+	typed = (cols(REM_TYPM) == 3 ? REM_TYPM[1] > 0 : 0)
+	if (4 * nev + 2 > st_nobs()) st_addobs(4 * nev + 2 - st_nobs())
 	for (rep = 1; rep <= nsim; rep++) {
 		argstr = "42 " + strofreal(NT.L, "%18.0f") + " " + strofreal(nstart) + " " + strofreal(NT.Pall)
 		for (k = 1; k <= NT.Pall; k++) argstr = argstr + " " + strofreal(b[k], "%25.17g")
@@ -1201,11 +1208,12 @@ void RemSim(real matrix eventmat, real scalar n, real rowvector active,
 			errprintf("{p 0 0 2}nwrem: the simulation failed (the installed plugin may be too old: reinstall the package with {bf:net install nwrem, replace}).{p_end}\n")
 			exit(rc)
 		}
-		res = st_data((1::(1 + 3 * nev)), 2)
+		res = st_data((1::(1 + 4 * nev)), 2)
 		ev3 = rowshape(res[|2 \ 1 + 3 * nev|], nev)
+		if (typed) typ = REM_TYPV'[res[|2 + 3 * nev \ 1 + 4 * nev|]]
 		if (interval) tim = start :+ runningsum(ev3[., 3])
 		else tim = (1::nev)
-		out = out \ (J(nev - nstart, 1, rep), ev3[|nstart + 1, 1 \ nev, 2|], tim[|nstart + 1 \ nev|])
+		out = out \ (J(nev - nstart, 1, rep), ev3[|nstart + 1, 1 \ nev, 2|], tim[|nstart + 1 \ nev|], (typed ? typ[|nstart + 1 \ nev|] : J(nev - nstart, 0, .)))
 	}
 	NT.close()
 	snd = nodenames'[out[., 2]]
@@ -1219,6 +1227,7 @@ void RemSim(real matrix eventmat, real scalar n, real rowvector active,
 	st_sstore(., st_addvar("str" + strofreal(max((1, max(strlen(snd))))), "sender"), snd)
 	st_sstore(., st_addvar("str" + strofreal(max((1, max(strlen(rcv))))), "receiver"), rcv)
 	st_store(., st_addvar("double", "time"), out[., 4])
+	if (typed) st_store(., st_addvar("double", "type"), out[., 5])
 	st_framecurrent(frm)
 }
 

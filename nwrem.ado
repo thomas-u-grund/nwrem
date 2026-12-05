@@ -29,7 +29,7 @@ program nwrem, eclass
 		RECENCYCONTINUE RECENCYSENDSENDER RECENCYSENDRECEIVER RECENCYRECEIVESENDER RECENCYRECEIVERECEIVER BASELINE ///
 		TVID(varname) TVTIME(varname numeric) TVSEND(varlist numeric) TVRECEIVE(varlist numeric) TVSAME(varlist numeric) TVDIFFERENCE(varlist numeric) TVSIGNEDDIFFERENCE(varlist numeric) TVAVERAGE(varlist numeric) TVMINIMUM(varlist numeric) TVMAXIMUM(varlist numeric) ///
 		TIEID1(varname) TIEID2(varname) TIETIME(varname numeric) TIECOV(varlist numeric) USERstat(string) INTERACTions(string) EVWeight SAMPNum(integer 0) ACTOR(string) UNDirected DEGREEMIN DEGREEMAX DEGREEDIFF TOTALDEGREEDYAD SP ///
-		TYPE(varname numeric) CONSIDERtype(string) FETYPE ///
+		TYPE(string) TYPEFrame(string) CONSIDERtype(string) FETYPE ///
 		MEMory(string) MEMValue(numlist min=1 max=2) MEMTime(string) SCALing(string) UNIQue ///
 		INTerval STARTtime(string) ENDtime(string) CONDition(string) RISKset(string) ENTRY(varname numeric) EXIT(varname numeric) ///
 		BAYES(string) DRAWS(integer 2000) BURNin(integer 500) THIN(integer 1) POSTmode PRIORMean(string) PRIORScale(string) PRIORDf(string) SEED(string) NWXDIAG(string) NWXSIM(string) *]
@@ -293,15 +293,36 @@ program nwrem, eclass
 	// typed events (remstats consider_type and FEtype): type() names a variable of the current dataset with one row per event (the
 	// events in the order in which they were given to nwset); the statistics of the history are then computed per event type
 	local __nwrem_ntype = 0
+	local __nwrem_tdesc ""
 	local __nwrem_tmode = 0
 	local __nwrem_tnames ""
+	local __nwrem_tfr "`c(frame)'"
+	if "`typeframe'" != "" {
+		capture confirm frame `typeframe'
+		if _rc {
+			di as error "typeframe(): frame {bf:`typeframe'} does not exist"
+			error 111
+		}
+		local __nwrem_tfr "`typeframe'"
+		if "`type'" == "" {
+			di as error "{p 0 0 2}typeframe() belongs to {bf:type()}.{p_end}"
+			error 198
+		}
+	}
 	if "`type'" != "" {
-		quietly count if missing(`type')
+		frame `__nwrem_tfr' {
+			capture confirm numeric variable `type'
+		}
+		if _rc {
+			di as error "{p 0 0 2}type(): {bf:`type'} is not a numeric variable of the dataset (frame {bf:`__nwrem_tfr'}).{p_end}"
+			error 198
+		}
+		frame `__nwrem_tfr': quietly count if missing(`type')
 		if r(N) > 0 {
 			di as error "{p 0 0 2}type() has `r(N)' missing value(s).{p_end}"
 			error 416
 		}
-		quietly levelsof `type', local(__nwrem_tlev)
+		frame `__nwrem_tfr': quietly levelsof `type', local(__nwrem_tlev)
 		local __nwrem_ntype : word count `__nwrem_tlev'
 		if `__nwrem_ntype' < 2 {
 			di as error "{p 0 0 2}type() needs at least two different event types.{p_end}"
@@ -312,19 +333,30 @@ program nwrem, eclass
 		}
 		local __nwrem_tnames = trim("`__nwrem_tnames'")
 		if `"`considertype'"' != "" {
-			local considertype = strlower(`"`considertype'"')
-			if !inlist("`considertype'", "ignore", "separate", "interact") {
-				di as error "considertype() must be {bf:ignore}, {bf:separate} or {bf:interact}"
-				error 198
+			// considertype(separate) for all history statistics, or considertype(inertia=separate otp=interact ...) effect by effect
+			if strpos(`"`considertype'"', "=") > 0 {
+				foreach __nwrem_t of local considertype {
+					gettoken __nwrem_tn __nwrem_tv : __nwrem_t, parse("=")
+					local __nwrem_tv = strlower(substr("`__nwrem_tv'", 2, .))
+					local __nwrem_tn = strlower("`__nwrem_tn'")
+					if !`: list __nwrem_tn in __nwrem_xnames' | !inlist("`__nwrem_tv'", "ignore", "separate", "interact") {
+						di as error "{p 0 0 2}considertype(): {bf:`__nwrem_t'} is not {it:effect}{bf:=ignore}, {bf:=separate} or {bf:=interact} of a history statistic.{p_end}"
+						error 198
+					}
+					local __nwrem_ctm_`__nwrem_tn' = cond("`__nwrem_tv'" == "ignore", 0, cond("`__nwrem_tv'" == "separate", 1, 2))
+				}
 			}
-			local __nwrem_tmode = cond("`considertype'" == "ignore", 0, cond("`considertype'" == "separate", 1, 2))
+			else {
+				local considertype = strlower(`"`considertype'"')
+				if !inlist("`considertype'", "ignore", "separate", "interact") {
+					di as error "considertype() must be {bf:ignore}, {bf:separate} or {bf:interact}, or a list such as {bf:inertia=separate otp=interact}"
+					error 198
+				}
+				local __nwrem_tmode = cond("`considertype'" == "ignore", 0, cond("`considertype'" == "separate", 1, 2))
+			}
 		}
-		if `__nwrem_nactive' > 0 | `"`tvid'`tvtime'`tiecov'`userstat'`interactions'"' != "" | "`undirected'" != "" | `"`actor'"' != "" | `sampnum' > 0 | "`evweight'" != "" | `"`riskset'`entry'`exit'"' != "" | `"`memory'`memvalue'`memtime'"' != "" | `"`nwxdiag'`nwxsim'"' != "" {
-			di as error "{p 0 0 2}type() works with the history statistics ({bf:inertia}, {bf:reciprocity}, degrees, {bf:otp}, {bf:itp}, {bf:osp}, {bf:isp}, recency, {bf:baseline}) and {bf:fetype}; it cannot be combined with the 27 effects of relevent, covariates, {bf:riskset()}, {bf:entry()}, {bf:exit()}, {bf:memory()}, {bf:sampnum()}, {bf:actor()}, {bf:undirected}, {bf:evweight}, or the residual and simulation diagnostics.{p_end}"
-			error 198
-		}
-		if `"`scaling'"' != "" & (strpos(strlower(`"`scaling'"'), "prop") > 0 | strpos(strlower(`"`scaling'"'), "std") > 0) {
-			di as error "scaling() is not available with type()"
+		if `__nwrem_nactive' > 0 | "`actor'" != "" {
+			di as error "{p 0 0 2}type() works with the statistics of remstats ({bf:inertia}, {bf:reciprocity}, degrees, {bf:otp}, {bf:itp}, {bf:osp}, {bf:isp}, recency, {bf:baseline}, covariates, tie and user statistics, interactions) and {bf:fetype}; remstats has no typed version of the 27 effects of relevent or of the actor-oriented model, so these cannot be combined with {bf:type()}.{p_end}"
 			error 198
 		}
 	}
@@ -359,7 +391,9 @@ program nwrem, eclass
 	local __nwrem_intord ""
 	foreach __nwrem_xe of local __nwrem_xnames {
 		local __nwrem_xfl : word count ``__nwrem_xe''
-		if `__nwrem_ntype' > 0 & `__nwrem_xq' <= 17 & `__nwrem_xfl' > 0 local __nwrem_xfl = cond(`__nwrem_tmode' == 0, 1, cond(`__nwrem_tmode' == 1, `__nwrem_ntype', `__nwrem_ntype'^2))
+		local __nwrem_tme = `__nwrem_tmode'
+		if "`__nwrem_ctm_`__nwrem_xe''" != "" local __nwrem_tme = `__nwrem_ctm_`__nwrem_xe''
+		if `__nwrem_ntype' > 0 & `__nwrem_xq' <= 16 & `__nwrem_xfl' > 0 local __nwrem_xfl = cond(`__nwrem_tme' == 0, 1, cond(`__nwrem_tme' == 1, `__nwrem_ntype', `__nwrem_ntype'^2))
 		if `__nwrem_xq' == 28 & `__nwrem_xfl' > 0 {
 			if `__nwrem_ntype' == 0 {
 				di as error "{p 0 0 2}fetype belongs to {bf:type()}.{p_end}"
@@ -399,10 +433,10 @@ program nwrem, eclass
 					if `__nwrem_tw' > 1 local __nwrem_xlabs "`__nwrem_xlabs' `=substr("fetype_`__nwrem_ta'", 1, 32)'"
 				}
 			}
-			else if `__nwrem_ntype' > 0 & `__nwrem_xq' <= 17 {
+			else if `__nwrem_ntype' > 0 & `__nwrem_xq' <= 16 {
 				local __nwrem_tb = cond("`__nwrem_ul_`__nwrem_xe''" != "", "`__nwrem_ul_`__nwrem_xe''", "`__nwrem_xe'")
-				if `__nwrem_tmode' == 0 local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_tb'"
-				else if `__nwrem_tmode' == 1 {
+				if `__nwrem_tme' == 0 local __nwrem_xlabs "`__nwrem_xlabs' `__nwrem_tb'"
+				else if `__nwrem_tme' == 1 {
 					foreach __nwrem_ta of local __nwrem_tnames {
 						local __nwrem_xlabs "`__nwrem_xlabs' `=substr("`__nwrem_tb'_`__nwrem_ta'", 1, 32)'"
 					}
@@ -444,6 +478,26 @@ program nwrem, eclass
 				if "`__nwrem_scal'" != "none" & `__nwrem_xfl' {
 					di as error "{p 0 0 2}scaling() is not defined for {bf:`__nwrem_xe'} (recency statistics have no scaling).{p_end}"
 					error 198
+				}
+			}
+		}
+		if `__nwrem_ntype' > 0 & `__nwrem_xfl' > 0 {
+			// typed events: per coefficient the history (0 = all events, 1 + t = events of type t) and the candidate type (-1 = any)
+			if `__nwrem_xq' <= 16 & `__nwrem_tme' == 1 {
+				forvalues __nwrem_ta = 1/`__nwrem_ntype' {
+					local __nwrem_tdesc "`__nwrem_tdesc'`=cond("`__nwrem_tdesc'" == "", "", ",")'`__nwrem_ta',-1"
+				}
+			}
+			else if `__nwrem_xq' <= 16 & `__nwrem_tme' == 2 {
+				forvalues __nwrem_ta = 1/`__nwrem_ntype' {
+					forvalues __nwrem_tc = 1/`__nwrem_ntype' {
+						local __nwrem_tdesc "`__nwrem_tdesc'`=cond("`__nwrem_tdesc'" == "", "", ",")'`__nwrem_ta',`=`__nwrem_tc'-1'"
+					}
+				}
+			}
+			else {
+				forvalues __nwrem_ta = 1/`__nwrem_xfl' {
+					local __nwrem_tdesc "`__nwrem_tdesc'`=cond("`__nwrem_tdesc'" == "", "", ",")'0,-1"
 				}
 			}
 		}
@@ -672,14 +726,19 @@ program nwrem, eclass
 	mata: `__nwrem_events' = *(`netobj'->get_eventlist())
 	mata: st_numscalar("__nwrem_nevents", rows(`__nwrem_events'))
 	local nevents = __nwrem_nevents
-	capture mata: mata drop REM_TYPM
+	capture mata: mata drop REM_TYPM REM_TYPD REM_TYPV
 	if `__nwrem_ntype' > 0 {
-		if _N != `nevents' {
-			di as error "{p 0 0 2}type() needs one row per event: the current dataset has `=_N' observations and `netname' has `nevents' events (row i of the dataset is event i, in the order in which the events were given to nwset).{p_end}"
+		frame `__nwrem_tfr': local __nwrem_tN = _N
+		if `__nwrem_tN' != `nevents' {
+			di as error "{p 0 0 2}type() needs one row per event: the dataset has `__nwrem_tN' observations and `netname' has `nevents' events (row i of the dataset is event i, in the order in which the events were given to nwset).{p_end}"
 			error 198
 		}
-		mata: `__nwrem_events' = (`__nwrem_events'[., 1..4], rem_type_codes(st_data(., "`type'")))
-		mata: REM_TYPM = (`__nwrem_ntype', `__nwrem_tmode', ("`fetype'" != ""))
+		frame `__nwrem_tfr': mata: REM_TYPC = rem_type_codes(st_data(., "`type'"))
+		mata: `__nwrem_events' = (`__nwrem_events'[., 1..4], REM_TYPC)
+		capture mata: mata drop REM_TYPC
+		mata: REM_TYPM = (`__nwrem_ntype', 0, ("`fetype'" != ""))
+		mata: REM_TYPD = (`__nwrem_tdesc')
+		mata: REM_TYPV = (`=subinstr("`__nwrem_tlev'", " ", ",", .)')
 	}
 	else mata: REM_TYPM = J(1, 0, .)
 	scalar drop __nwrem_nevents
@@ -779,6 +838,7 @@ program nwrem, eclass
 		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 		capture mata: REM_EXT = J(1, 0, .)
 	capture mata: REM_TYPM = J(1, 0, .)
+	capture mata: mata drop REM_TYPD REM_TYPV
 		capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 		exit `__nwrem_rc'
 	}
@@ -791,6 +851,7 @@ program nwrem, eclass
 		capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 		capture mata: REM_EXT = J(1, 0, .)
 	capture mata: REM_TYPM = J(1, 0, .)
+	capture mata: mata drop REM_TYPD REM_TYPV
 		capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 		exit `__nwrem_rc'
 	}
@@ -810,6 +871,7 @@ program nwrem, eclass
 	capture mata: mata drop `__nwrem_events' `__nwrem_CS' `__nwrem_CR' `__nwrem_CI' `__nwrem_covevmat' `__nwrem_mask' `__nwrem_entry' `__nwrem_exit'
 	capture mata: REM_EXT = J(1, 0, .)
 	capture mata: REM_TYPM = J(1, 0, .)
+	capture mata: mata drop REM_TYPD REM_TYPV
 	capture mata: REM_BAYES = J(1, 0, .)
 	capture mata: mata drop REM_TVA REM_TVT REM_TVV REM_TIE REM_UM REM_INT
 	if `__nwrem_rc' {

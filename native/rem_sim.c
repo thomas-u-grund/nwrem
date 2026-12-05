@@ -104,7 +104,7 @@ typedef int64_t nwint;
 #define XH_HAST 51        /* 1 = a block of m absolute event times follows the events */
 #define XH_FLAG 56        /* NXMAX flags of the extended effects, then NXMAX scaling codes (0 none, 1 prop, 2 std), then NXMAX unique flags */
 
-typedef struct { int eff, col; } Par;
+typedef struct { int eff, col, ord; } Par;   /* ord: ordinal of an extended coefficient among all extended coefficients */
 
 typedef struct {
 	nwint n, m;
@@ -117,6 +117,7 @@ typedef struct {
 	int hasw, nus, nint, sampnum, aom, undir, nextb, *extq, *extc;
 	int ntype, tmode, fetype;
 	const double *etype;              /* m type codes 1..ntype or NULL */
+	const double *tdesc;              /* per extended coefficient (history, candidate type) of a typed model: history 0 = all events, 1 + t = events of type t; candidate type -1 = any */
 	double sampseed;
 	const double *usx, *evw, *intab;   /* nus blocks of (m+1) x n x n; m event weights; 2 * nint ordinals of extended parameters */
 	const double *tvx;                /* ntv blocks of (m+1) x n values of time-varying actor covariates (extended effects 18 ..) */
@@ -212,36 +213,41 @@ static void ext_advance(Ext *x, const Spec *sp, nwint i, double tcur) {
 	for (k = x->nadd; k < i; k++) {
 		nwint s, r;
 		double wk = sp->evw ? sp->evw[k] : 1.0;
-		if (sp->etype && x->tsel >= 0 && (int)sp->etype[k] - 1 != x->tsel) continue;
+		int mt = !(sp->etype && x->tsel >= 0 && (int)sp->etype[k] - 1 != x->tsel);
 		s = (nwint)sp->ev[3 * k] - 1; r = (nwint)sp->ev[3 * k + 1] - 1;
-		x->lastd[s * n + r] = T[k]; x->lsend[s] = T[k]; x->lrecv[r] = T[k];
-		if (sp->undir) { x->lastd[r * n + s] = T[k]; x->lsend[r] = T[k]; x->lrecv[s] = T[k]; }
-		if (x->mode == 0) hadd(x, sp, s, r, wk);
+		if (mt) {
+			x->lastd[s * n + r] = T[k]; x->lsend[s] = T[k]; x->lrecv[r] = T[k];
+			if (sp->undir) { x->lastd[r * n + s] = T[k]; x->lsend[r] = T[k]; x->lrecv[s] = T[k]; }
+		}
+		if (x->mode == 0) { if (mt) hadd(x, sp, s, r, wk); }
 		else if (x->mode == 2) {
 			if (k > 0) {
 				double f = exp(-(T[k] - x->tH) * 0.6931471805599453 / x->v1);
 				for (c = 0; c < n * n; c++) x->H[c] *= f;
 			}
 			x->tH = T[k];
-			hadd(x, sp, s, r, wk);
+			if (mt) hadd(x, sp, s, r, wk);
 		}
-		else if (x->mode == 1) hadd(x, sp, s, r, wk);
+		else if (x->mode == 1) { if (mt) hadd(x, sp, s, r, wk); }
 	}
 	x->nadd = i > x->nadd ? i : x->nadd;
 	if (x->mode == 1) {
 		while (x->p2 < i && T[x->p2] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0)); x->p2++;
+			if (!(sp->etype && x->tsel >= 0 && (int)sp->etype[x->p2] - 1 != x->tsel)) hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0));
+			x->p2++;
 		}
 	}
 	else if (x->mode == 3) {
 		while (x->p1 < i && T[x->p1] < tcur - x->v1) {
 			nwint s = (nwint)sp->ev[3 * x->p1] - 1, r = (nwint)sp->ev[3 * x->p1 + 1] - 1;
-			hadd(x, sp, s, r, (sp->evw ? sp->evw[x->p1] : 1.0)); x->p1++;
+			if (!(sp->etype && x->tsel >= 0 && (int)sp->etype[x->p1] - 1 != x->tsel)) hadd(x, sp, s, r, (sp->evw ? sp->evw[x->p1] : 1.0));
+			x->p1++;
 		}
 		while (x->p2 < x->p1 && T[x->p2] < tcur - x->v2) {
 			nwint s = (nwint)sp->ev[3 * x->p2] - 1, r = (nwint)sp->ev[3 * x->p2 + 1] - 1;
-			hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0)); x->p2++;
+			if (!(sp->etype && x->tsel >= 0 && (int)sp->etype[x->p2] - 1 != x->tsel)) hadd(x, sp, s, r, -(sp->evw ? sp->evw[x->p2] : 1.0));
+			x->p2++;
 		}
 	}
 	x->wsum = 0.0;
@@ -348,16 +354,18 @@ static void ext_fill(Ext *x, int q, int scal, int uniq, double tcur, const State
 }
 
 /* the statistic of the extended effect q (column col) at the event i: tv covariates, user statistics, the history effects */
+static int NOSTD = 0;   /* typed events: the standardisation runs over all (type, sender, receiver) candidates, after the statistic is spread over the types */
 static void ext_fill_qc(Ext *x, const Spec *sp, int q, int col, nwint i, double tcur, const State *st, const char *actS) {
 	nwint n = x->n, m = sp->m, c;
-	if (q >= XTV0 && q <= 25) ext_fill_tv(x, q - XTV0, sp->tvx + ((size_t)col * (size_t)(m + 1) + (size_t)i) * (size_t)n, sp->xscal[q], st, actS);
+	int scq = (NOSTD && q < NXMAX && sp->xscal[q] == 2) ? 0 : (q < NXMAX ? sp->xscal[q] : 0);
+	if (q >= XTV0 && q <= 25) ext_fill_tv(x, q - XTV0, sp->tvx + ((size_t)col * (size_t)(m + 1) + (size_t)i) * (size_t)n, scq, st, actS);
 	else if (q == XUS) {
 		const double *u = sp->usx + ((size_t)col * (size_t)(m + 1) + (size_t)i) * (size_t)n * (size_t)n;
 		for (c = 0; c < n * n; c++) x->X[c] = u[c];
 		for (c = 0; c < n; c++) x->X[c * n + c] = 0.0;
-		if (sp->xscal[q] == 2) ext_std(x, st, actS);
+		if (scq == 2) ext_std(x, st, actS);
 	}
-	else ext_fill(x, q, sp->xscal[q], sp->xuniq[q], tcur, st, actS);
+	else ext_fill(x, q, scq, sp->xuniq[q], tcur, st, actS);
 }
 
 static void ext_fill_par(Ext *x, const Spec *sp, int q, int col, nwint i, double tcur, const State *st, const char *actS) {
@@ -370,6 +378,48 @@ static void ext_fill_par(Ext *x, const Spec *sp, int q, int col, nwint i, double
 		for (c = 0; c < n * n; c++) x->X[c] *= x->X2[c];
 	}
 	else ext_fill_qc(x, sp, q, col, i, tcur, st, actS);
+}
+
+
+/* the statistic of the extended coefficient (q, col, ord) at the event i for every candidate (j, c, k): an n x (C n) array (C = 1 for untyped events:
+   the n x n array of ext_fill_par). exA[0] holds the history of all events, exA[1 + t] the history of the events of type t. */
+static void typed_stat(Ext *exA, const Spec *sp, int q, int col, int ord, nwint i, double tcur, const State *st, const char *actS, double *out, double *tmp) {
+	nwint n = sp->n, j, k, c, nK, C = sp->ntype > 0 ? sp->ntype : 1;
+	nK = n * C;
+	if (sp->ntype == 0) { ext_fill_par(&exA[0], sp, q, col, i, tcur, st, actS); memcpy(out, exA[0].X, (size_t)n * (size_t)n * sizeof(double)); return; }
+	if (q == XINT) {
+		int ia = (int)sp->intab[2 * col], ib = (int)sp->intab[2 * col + 1];
+		typed_stat(exA, sp, sp->extq[ia], sp->extc[ia], ia, i, tcur, st, actS, out, NULL);
+		typed_stat(exA, sp, sp->extq[ib], sp->extc[ib], ib, i, tcur, st, actS, tmp, NULL);
+		for (c = 0; c < n * nK; c++) out[c] *= tmp[c];
+		return;
+	}
+	if (q == XFET) {
+		for (j = 0; j < n; j++) for (c = 0; c < C; c++) for (k = 0; k < n; k++) out[j * nK + c * n + k] = (j != k && c == (nwint)col + 1) ? 1.0 : 0.0;
+		return;
+	}
+	{
+		int h = 0, y = -1;
+		Ext *x;
+		if (q <= 17) { h = (int)sp->tdesc[2 * ord]; y = (int)sp->tdesc[2 * ord + 1]; }
+		x = &exA[h];
+		NOSTD = 1;
+		ext_fill_qc(x, sp, q, col, i, tcur, st, actS);
+		NOSTD = 0;
+		for (j = 0; j < n; j++) for (c = 0; c < C; c++) for (k = 0; k < n; k++) out[j * nK + c * n + k] = (y < 0 || y == (int)c) ? x->X[j * n + k] : 0.0;
+		if (q < NXMAX && sp->xscal[q] == 2) {
+			double sum = 0.0, ss = 0.0, mean, sd;
+			nwint cnt = 0;
+			for (j = 0; j < n; j++) for (c = 0; c < nK; c++) if (ext_inrs(st, actS, j, c % n)) { sum += out[j * nK + c]; cnt++; }
+			if (cnt > 1) {
+				mean = sum / (double)cnt;
+				for (j = 0; j < n; j++) for (c = 0; c < nK; c++) if (ext_inrs(st, actS, j, c % n)) { double dd = out[j * nK + c] - mean; ss += dd * dd; }
+				sd = sqrt(ss / (double)(cnt - 1));
+				for (j = 0; j < n; j++) for (c = 0; c < nK; c++) out[j * nK + c] = (sd > 0.0 && j != c % n) ? (out[j * nK + c] - mean) / sd : 0.0;
+			}
+			else for (c = 0; c < n * nK; c++) out[c] = 0.0;
+		}
+	}
 }
 
 static int is_A(int e) { return e == 1 || e == 3 || e == 5 || e == 7 || e == 8 || e == 9 || e == 11 || e == 23 || e == 26 || e == 27; }
@@ -692,10 +742,13 @@ static int cmp_desc(const void *x, const void *y) {
 }
 
 static int run(const Spec *sp, const double *theta, int todo, int dense, int wantexx, double *ll, double *g, double *H, double *Exx) {
-	nwint n = sp->n, m = sp->m, i, j, k, c;
+	nwint n = sp->n, m = sp->m, i, j, k, c, kk, pkk = 0, kobs = 0;
+	int Cn = sp->ntype > 0 ? sp->ntype : 1, ct = 0, nE = 1 + (sp->ntype > 0 ? Cn : 0), te;
+	nwint nK = n * (nwint)Cn;
+	Ext *exA = NULL;
+	double *tmpD = NULL;
 	int P = sp->P, p, q, rc = 0, nFE = 0, needE2 = (todo >= 2 || wantexx), interval = (sp->mode == 1);
 	char *hA, *hB, *hS, *hD;
-	Ext ex;
 	double *Dv = NULL, *dsum = NULL, *swt = NULL;
 	int32_t *scand = NULL;
 	int nD = 0, *dpar = NULL, dpos;
@@ -715,7 +768,6 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	double *mb, *mbb, *ms, *msb, *mss, *iaF, *mbF, *msF;
 	size_t nbb, nss, nsb;
 
-	memset(&ex, 0, sizeof(Ext));
 	hA = (char *)calloc(uP + 1, 1); hB = (char *)calloc(uP + 1, 1); hS = (char *)calloc(uP + 1, 1); hD = (char *)calloc(uP + 1, 1);
 	dpar = (int *)calloc(uP + 1, sizeof(int));
 	bl = (int *)calloc(uP + 1, sizeof(int)); sl = (int *)calloc(uP + 1, sizeof(int));
@@ -747,13 +799,19 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	if (st.row) for (j = 0; j < n; j++) refresh_row(&st, j);
 	if ((nFE > 0 || nD > 0 || (sp->sampnum > 0 && !DG_out) || sp->aom > 0) && !dense) { rc = 1; goto fin; }       /* the fast evaluator does not do the fixed effects or the extended effects */
 	if (sp->sampnum > 0 && !DG_out) {
-		swt = (double *)calloc(unn * unn, sizeof(double)); scand = (int32_t *)calloc(unn * unn, sizeof(int32_t));
+		swt = (double *)calloc(unn * (size_t)nK, sizeof(double)); scand = (int32_t *)calloc(unn * (size_t)nK, sizeof(int32_t));
 		if (!swt || !scand) { rc = 909; goto fin; }
 	}
 	if (nD > 0) {
-		Dv = (double *)calloc((size_t)nD * unn * unn, sizeof(double));
-		dsum = (double *)calloc(unn * unn, sizeof(double));
-		if (!Dv || !dsum || ext_init(&ex, sp)) { free(Dv); free(dsum); ext_free(&ex); rc = 909; goto fin; }
+		Dv = (double *)calloc((size_t)nD * unn * (size_t)nK, sizeof(double));
+		dsum = (double *)calloc(unn * (size_t)nK, sizeof(double));
+		tmpD = (double *)calloc(unn * (size_t)nK, sizeof(double));
+		exA = (Ext *)calloc((size_t)nE, sizeof(Ext));
+		if (!Dv || !dsum || !tmpD || !exA) { free(Dv); free(dsum); free(tmpD); free(exA); Dv = NULL; dsum = NULL; tmpD = NULL; exA = NULL; rc = 909; goto fin; }
+		for (te = 0; te < nE; te++) {
+			if (ext_init(&exA[te], sp)) { rc = 909; goto fin; }
+			exA[te].tsel = (sp->ntype > 0) ? (te == 0 ? -1 : te - 1) : 0;
+		}
 	}
 	/* one workspace: shares, fallback vectors, a, b, ea, eb, XB1, XA1, tmp, zero, XBw (P vectors), small arrays */
 	wsn = unn * 16 + unn * uP * 2 + unn * (size_t)(nb + 1) + uP * 12 + uP2 * 4 + (size_t)nbb + (size_t)nss + nsb + 64 + unn * 8;
@@ -841,15 +899,14 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			}
 			if (nD > 0) {
 				double tcur = isev ? ((SIM_on && interval && i >= SIM_n0 && i > 0) ? sp->abst[i - 1] : sp->abst[i]) : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
-				ext_advance(&ex, sp, i, tcur);
+				for (te = 0; te < nE; te++) ext_advance(&exA[te], sp, i, tcur);
 				for (dpos = 0; dpos < nD; dpos++) {
 					int pp = dpar[dpos], qx = sp->par[pp].eff - XE0;
-					ext_fill_par(&ex, sp, qx, sp->par[pp].col, i, tcur, &st, actS);
-					memcpy(Dv + (size_t)dpos * unn * unn, ex.X, unn * unn * sizeof(double));
+					typed_stat(exA, sp, qx, sp->par[pp].col, sp->par[pp].ord, i, tcur, &st, actS, Dv + (size_t)dpos * unn * (size_t)nK, tmpD);
 				}
-				for (c = 0; c < n * n; c++) {
+				for (c = 0; c < n * nK; c++) {
 					double sdv = 0.0;
-					for (dpos = 0; dpos < nD; dpos++) sdv += theta[dpar[dpos]] * Dv[(size_t)dpos * unn * unn + (size_t)c];
+					for (dpos = 0; dpos < nD; dpos++) sdv += theta[dpar[dpos]] * Dv[(size_t)dpos * unn * (size_t)nK + (size_t)c];
 					dsum[c] = sdv;
 				}
 			}
@@ -871,54 +928,58 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				int found = 0;
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
-					for (k = 0; k < n; k++) {
+					for (kk = 0; kk < nK; kk++) {
 						double v;
 						int32_t ps;
+						k = kk % n;
 						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
-						if (nD > 0) v += dsum[j * n + k];
+						if (nD > 0) v += dsum[j * nK + kk];
 						if (v > mxv) mxv = v;
 					}
 				}
 				if (mxv < -1e307) { rc = 2; goto done; }
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
-					for (k = 0; k < n; k++) {
+					for (kk = 0; kk < nK; kk++) {
 						double v;
 						int32_t ps;
+						k = kk % n;
 						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
-						if (nD > 0) v += dsum[j * n + k];
+						if (nD > 0) v += dsum[j * nK + kk];
 						Zs += exp(v - mxv);
 					}
 				}
 				us = sim_u01() * Zs;
 				for (j = 0; j < n && !found; j++) {
 					if (!actS[j]) continue;
-					for (k = 0; k < n; k++) {
+					for (kk = 0; kk < nK; kk++) {
 						double v;
 						int32_t ps;
+						k = kk % n;
 						if (j == k || !actS[k] || (sp->undir && k < j)) continue;
 						if (sp->hasmask && sp->mask[j * n + k] == 0.0) continue;
 						ps = st.pidx ? st.pidx[j * n + k] : -1;
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
-						if (nD > 0) v += dsum[j * n + k];
+						if (nD > 0) v += dsum[j * nK + kk];
 						cum += exp(v - mxv);
-						pj = j; pk = k;
+						pj = j; pk = k; pkk = kk;
 						if (cum >= us) { found = 1; break; }
 					}
 				}
-				s = pj; r = pk;
+				s = pj; r = pk; ct = (int)(pkk / n);
+				if (sp->etype) ((double *)sp->etype)[i] = (double)(ct + 1);
 				((double *)sp->ev)[3 * i] = (double)(s + 1);
 				((double *)sp->ev)[3 * i + 1] = (double)(r + 1);
 				if (interval) {
@@ -929,6 +990,8 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 				}
 			}
 			/* the realised dyad */
+			if (isev && sp->etype && !(SIM_on && i >= SIM_n0)) ct = (int)sp->etype[i] - 1;
+			kobs = (nwint)ct * n + r;
 			if (isev) {
 				if (!actS[s] || !actS[r]) { rc = 2; goto done; }
 				if (sp->hasmask && sp->mask[s * n + r] == 0.0) { rc = 2; goto done; }
@@ -940,7 +1003,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					if (hS[p]) { double v = sval_one(sp, &st, e, sp->par[p].col, s, r); x += v; lsr_sig += theta[p] * v; }
 					if (hD[p]) {
 						int dq; double v = 0.0;
-						for (dq = 0; dq < nD; dq++) if (dpar[dq] == p) v = Dv[(size_t)dq * unn * unn + (size_t)(s * n + r)];
+						for (dq = 0; dq < nD; dq++) if (dpar[dq] == p) v = Dv[(size_t)dq * unn * (size_t)nK + (size_t)(s * nK + kobs)];
 						x += v; lsr_sig += theta[p] * v;
 					}
 					if (e == 19) x = (sp->par[p].col == s) ? 1.0 : 0.0;
@@ -1076,15 +1139,16 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					/* case-control sampling of the risk set: the observed dyad (weight 1) and sampnum of the other dyads, each with weight (R - 1) / sampnum */
 					size_t nc = 0, q2;
 					uint64_t z = (uint64_t)(sp->sampseed * 1000003.0) + (uint64_t)i * 0x9E3779B97F4A7C15ULL;
-					for (c = 0; c < n * n; c++) swt[c] = 0.0;
+					for (c = 0; c < n * nK; c++) swt[c] = 0.0;
 					for (j = 0; j < n; j++) {
 						if (!actS[j]) continue;
-						for (k = 0; k < n; k++) {
+						for (kk = 0; kk < nK; kk++) {
 							int32_t ps2;
-							if (j == k || !actS[k] || (j == s && k == r) || (sp->undir && k < j)) continue;
+							k = kk % n;
+							if (j == k || !actS[k] || (j == s && kk == kobs) || (sp->undir && k < j)) continue;
 							ps2 = st.pidx ? st.pidx[j * n + k] : -1;
 							if (ps2 >= 0 && st.row[j].excl[ps2]) continue;
-							scand[nc++] = (int32_t)(j * n + k);
+							scand[nc++] = (int32_t)(j * nK + kk);
 						}
 					}
 					if ((size_t)sp->sampnum >= nc) { for (q2 = 0; q2 < nc; q2++) swt[scand[q2]] = 1.0; }
@@ -1101,14 +1165,15 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 							swt[scand[q2]] = wsamp;
 						}
 					}
-					swt[s * n + r] = 1.0;
+					swt[s * nK + kobs] = 1.0;
 				}
-				else if (swt) for (c = 0; c < n * n; c++) swt[c] = 1.0;
+				else if (swt) for (c = 0; c < n * nK; c++) swt[c] = 1.0;
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
-					for (k = 0; k < n; k++) {
+					for (kk = 0; kk < nK; kk++) {
 						double v;
 						int32_t ps;
+						k = kk % n;
 						if (j == k || !actS[k]) continue;
 						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
 						if (sp->aom == 2 && isev && j != s) continue;
@@ -1117,19 +1182,20 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
-						if (nD > 0) v += dsum[j * n + k];
-						if (swt && swt[j * n + k] == 0.0) continue;
+						if (nD > 0) v += dsum[j * nK + kk];
+						if (swt && swt[j * nK + kk] == 0.0) continue;
 						if (v > mx) mx = v;
 					}
 				}
 				if (mx < -1e307) { rc = 2; goto done; }
-				if (DG_out) for (c = 0; c < n * n; c++) DG_v[c] = NAN;
+				if (DG_out) for (c = 0; c < n * nK; c++) DG_v[c] = NAN;
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
-					for (k = 0; k < n; k++) {
+					for (kk = 0; kk < nK; kk++) {
 						double v, w;
 						int32_t ps;
 						int f[4], nf = 0, u;
+						k = kk % n;
 						if (j == k || !actS[k]) continue;
 						if (sp->aom == 1 && k != (j == 0 ? 1 : 0)) continue;
 						if (sp->aom == 2 && isev && j != s) continue;
@@ -1138,12 +1204,12 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 						if (ps >= 0 && st.row[j].excl[ps]) continue;
 						v = a[j] + b[k];
 						if (ps >= 0) v += st.row[j].sig[ps];
-						if (nD > 0) v += dsum[j * n + k];
-						if (swt && swt[j * n + k] == 0.0) continue;
+						if (nD > 0) v += dsum[j * nK + kk];
+						if (swt && swt[j * nK + kk] == 0.0) continue;
 						w = exp(v - mx);
-						if (swt) w *= swt[j * n + k];
+						if (swt) w *= swt[j * nK + kk];
 						Z += w;
-						if (DG_out) DG_v[j * n + k] = v;
+						if (DG_out) DG_v[j * nK + kk] = v;
 						if (todo >= 1 || needE2) {
 							for (p = 0; p < P; p++) {
 								double x = 0.0;
@@ -1158,7 +1224,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 								if (k > 0 && ferec[k] >= 0) f[nf++] = ferec[k];
 								if (k > 0 && feint[k] >= 0) f[nf++] = feint[k];
 							}
-							for (dpos = 0; dpos < nD; dpos++) ys[dpar[dpos]] = Dv[(size_t)dpos * unn * unn + (size_t)(j * n + k)];
+							for (dpos = 0; dpos < nD; dpos++) ys[dpar[dpos]] = Dv[(size_t)dpos * unn * (size_t)nK + (size_t)(j * nK + kk)];
 							for (p = 0; p < P; p++) if (ys[p] != 0.0) Ea[p] += w * ys[p];
 							for (u = 0; u < nf; u++) Ea[f[u]] += w;
 							if (needE2) {
@@ -1188,9 +1254,10 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					double *e6 = DG_out + 6 * (size_t)i, vobs = 0.0, tol = 0.0, f, topm = 0.0;
 					double *psn = DG_out + 6 * ((size_t)m + 1), *prc = psn + n;
 					nwint gg = 0, qq = 0, RR = 0, nk, kk2;
-					if (isev) { vobs = DG_v[s * n + r]; tol = 1e-10 * (1.0 + fabs(vobs)); }
-					for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
-						double v = DG_v[j * n + k];
+					if (isev) { vobs = DG_v[s * nK + kobs]; tol = 1e-10 * (1.0 + fabs(vobs)); }
+					for (j = 0; j < n; j++) for (kk = 0; kk < nK; kk++) {
+						double v = DG_v[j * nK + kk];
+						k = kk % n;
 						if (isnan(v)) continue;
 						DG_w[RR] = exp(v - mx);
 						RR++;
@@ -1254,140 +1321,14 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 done:
 	free(ws); free(psbuf); free(actS);
 fin:
-	free(Dv); free(dsum); free(swt); free(scand); ext_free(&ex);
+	free(Dv); free(dsum); free(swt); free(scand); free(tmpD);
+	if (exA) { for (te = 0; te < nE; te++) ext_free(&exA[te]); }
+	free(exA);
 	free(hA); free(hB); free(hS); free(hD); free(dpar); free(bl); free(sl); free(bpos); free(spos); free(fesnd); free(ferec); free(feint); free(A); free(B);
 	state_free(&st);
 	return rc;
 }
 
-
-/* ------------------------------------------------------------------
-   Typed events (remstats consider_type, FEtype): the risk set is the set of triples (c, j, k) (event type c, sender j, receiver k).
-   Every parameter is a statistic of the history (inertia ... recency; counts of the past events of one type or of all types) of the
-   dyad (j,k), restricted to the candidates of one type c (interact), or the dummy of a type (FEtype). The likelihood is the softmax over all
-   triples (ordinal) or the rate integral over them (interval). The dense evaluator only: full memory, no scaling, none of the other options.
-   ------------------------------------------------------------------ */
-static int run_typed(const Spec *sp, const double *theta, int todo, double *ll, double *g, double *H, double *Exx) {
-	nwint n = sp->n, m = sp->m, i, j, k, c;
-	int P = sp->P, C = sp->ntype, tm = sp->tmode, p, q, rc = 0, interval = (sp->mode == 1), nE = 1 + (tm > 0 ? C : 0), t;
-	size_t unn = (size_t)n, nn = unn * unn;
-	Ext *E = NULL;
-	int *hq = NULL, *hh = NULL, *hy = NULL, *hf = NULL;     /* per parameter: statistic, history (0 all, 1+type), candidate type (-1 any), 1 = fixed effect */
-	double *Dv = NULL, *vv = NULL, *ys = NULL, *Ea = NULL, *E2 = NULL, *xs = NULL, *gacc = NULL;
-	double lltot = 0.0;
-
-	if (sp->hasmask || sp->haswin || sp->sampnum > 0 || sp->aom || sp->undir || sp->hasw || sp->memmode != 0 || sp->ntv || sp->nus || sp->nint) {
-		SF_error("rem_sim: typed events cannot be combined with riskset(), entry(), exit(), sampnum(), actor(), undirected, evweight, memory() or the covariate statistics\n");
-		return 198;
-	}
-	if (!sp->abst) return 198;
-	hq = (int *)calloc((size_t)P + 1, sizeof(int)); hh = (int *)calloc((size_t)P + 1, sizeof(int));
-	hy = (int *)calloc((size_t)P + 1, sizeof(int)); hf = (int *)calloc((size_t)P + 1, sizeof(int));
-	E = (Ext *)calloc((size_t)nE, sizeof(Ext));
-	Dv = (double *)calloc((size_t)(P + 1) * nn, sizeof(double));
-	vv = (double *)calloc((size_t)C * nn, sizeof(double));
-	ys = (double *)calloc((size_t)P + 1, sizeof(double)); Ea = (double *)calloc((size_t)P + 1, sizeof(double));
-	xs = (double *)calloc((size_t)P + 1, sizeof(double)); gacc = (double *)calloc((size_t)P + 1, sizeof(double));
-	E2 = (double *)calloc((size_t)P * (size_t)P + 1, sizeof(double));
-	if (!hq || !hh || !hy || !hf || !E || !Dv || !vv || !ys || !Ea || !xs || !gacc || !E2) { rc = 909; goto fin; }
-	for (t = 0; t < nE; t++) {
-		if (ext_init(&E[t], sp)) { rc = 909; goto fin; }
-		E[t].tsel = (t == 0) ? -1 : t - 1;
-	}
-	for (p = 0; p < P; p++) {
-		int e = sp->par[p].eff, col = sp->par[p].col, qx = e - XE0;
-		if (e < XE0 || !(qx <= 17 || qx == XFET)) { SF_error("rem_sim: typed events: only the history statistics (inertia, reciprocity, degrees, two-paths, recency) and the fixed effects of the types are available\n"); rc = 198; goto fin; }
-		hq[p] = qx;
-		if (qx == XFET) { hf[p] = 1; hy[p] = col + 1; hh[p] = 0; }
-		else {
-			if (sp->xscal[qx] != 0) { SF_error("rem_sim: typed events: scaling is not available\n"); rc = 198; goto fin; }
-			if (tm == 0) { hh[p] = 0; hy[p] = -1; }
-			else if (tm == 1) { hh[p] = 1 + col; hy[p] = -1; }
-			else { hh[p] = 1 + col / C; hy[p] = col % C; }
-		}
-	}
-	if (todo >= 2) for (p = 0; p < P * P; p++) H[p] = 0.0;
-	for (p = 0; p < P; p++) { Exx[p] = 0.0; gacc[p] = 0.0; }
-	for (i = 0; i <= m; i++) {
-		int isev = (i < m), counted, ct = 0;
-		nwint s = 0, r = 0;
-		double dt = 0.0, tcur, mx = -1e308, Z = 0.0, lr = 0.0, logZ;
-		if (i == m && !(interval && sp->dtc > 0.0)) break;
-		counted = (i >= sp->ncond);
-		if (isev) { s = (nwint)sp->ev[3 * i] - 1; r = (nwint)sp->ev[3 * i + 1] - 1; dt = sp->ev[3 * i + 2]; ct = (int)sp->etype[i] - 1; }
-		else dt = sp->dtc;
-		tcur = isev ? sp->abst[i] : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
-		for (t = 0; t < nE; t++) ext_advance(&E[t], sp, i, tcur);
-		for (p = 0; p < P; p++) if (!hf[p]) {
-			ext_fill(&E[hh[p]], hq[p], 0, sp->xuniq[hq[p]], tcur, NULL, NULL);
-			memcpy(Dv + (size_t)p * nn, E[hh[p]].X, nn * sizeof(double));
-		}
-		for (c = 0; c < C; c++) for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
-			double v = 0.0;
-			if (j == k) { vv[(size_t)c * nn + (size_t)(j * n + k)] = NAN; continue; }
-			for (p = 0; p < P; p++) {
-				double y;
-				if (hf[p]) y = (hy[p] == (int)c) ? 1.0 : 0.0;
-				else y = (hy[p] < 0 || hy[p] == (int)c) ? Dv[(size_t)p * nn + (size_t)(j * n + k)] : 0.0;
-				v += theta[p] * y;
-			}
-			vv[(size_t)c * nn + (size_t)(j * n + k)] = v;
-			if (v > mx) mx = v;
-		}
-		if (isev) {
-			lr = vv[(size_t)ct * nn + (size_t)(s * n + r)];
-			for (p = 0; p < P; p++) {
-				if (hf[p]) xs[p] = (hy[p] == ct) ? 1.0 : 0.0;
-				else xs[p] = (hy[p] < 0 || hy[p] == ct) ? Dv[(size_t)p * nn + (size_t)(s * n + r)] : 0.0;
-			}
-		}
-		for (p = 0; p < P; p++) Ea[p] = 0.0;
-		for (p = 0; p < P * P; p++) E2[p] = 0.0;
-		for (c = 0; c < C; c++) for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
-			double v = vv[(size_t)c * nn + (size_t)(j * n + k)], w;
-			if (isnan(v)) continue;
-			w = exp(v - mx);
-			Z += w;
-			for (p = 0; p < P; p++) {
-				if (hf[p]) ys[p] = (hy[p] == (int)c) ? 1.0 : 0.0;
-				else ys[p] = (hy[p] < 0 || hy[p] == (int)c) ? Dv[(size_t)p * nn + (size_t)(j * n + k)] : 0.0;
-			}
-			for (p = 0; p < P; p++) {
-				double yp = ys[p];
-				if (yp == 0.0) continue;
-				Ea[p] += w * yp;
-				for (q = p; q < P; q++) if (ys[q] != 0.0) E2[(size_t)p * P + q] += w * yp * ys[q];
-			}
-		}
-		if (!(Z > 0.0) || !isfinite(Z)) { rc = 2; goto fin; }
-		for (p = 0; p < P; p++) Ea[p] /= Z;
-		for (p = 0; p < P; p++) for (q = p; q < P; q++) E2[(size_t)p * P + q] /= Z;
-		logZ = mx + log(Z);
-		if (counted) {
-			if (interval) {
-				double rate;
-				if (logZ > 700.0) { rc = 2; goto fin; }
-				rate = dt * exp(logZ);
-				lltot += (isev ? lr : 0.0) - rate;
-				for (p = 0; p < P; p++) gacc[p] += (isev ? xs[p] : 0.0) - rate * Ea[p];
-				if (todo >= 2) for (p = 0; p < P; p++) for (q = p; q < P; q++) H[p * P + q] -= rate * E2[(size_t)p * P + q];
-			}
-			else {
-				lltot += lr - logZ;
-				for (p = 0; p < P; p++) gacc[p] += xs[p] - Ea[p];
-				if (todo >= 2) for (p = 0; p < P; p++) for (q = p; q < P; q++) H[p * P + q] -= E2[(size_t)p * P + q] - Ea[p] * Ea[q];
-				for (p = 0; p < P; p++) Exx[p] += E2[(size_t)p * P + p];
-			}
-		}
-	}
-	*ll = lltot;
-	for (p = 0; p < P; p++) g[p] = gacc[p];
-	if (todo >= 2) for (p = 0; p < P; p++) for (q = p + 1; q < P; q++) H[q * P + p] = H[p * P + q];
-fin:
-	if (E) { for (t = 0; t < nE; t++) ext_free(&E[t]); }
-	free(E); free(hq); free(hh); free(hy); free(hf); free(Dv); free(vv); free(ys); free(Ea); free(E2); free(xs); free(gacc);
-	return rc;
-}
 
 /* ------------------------------------------------------------------
    Blob reading
@@ -1423,7 +1364,7 @@ static int spec_read(Spec *sp, nwint L) {
 	sp->hasw = (int)sp->blob[XH_HASW]; sp->nus = (int)sp->blob[XH_NUS]; sp->nint = (int)sp->blob[XH_NINT];
 	sp->aom = (int)sp->blob[XH_AOM]; sp->undir = (int)sp->blob[XH_UNDIR]; sp->sampnum = (int)sp->blob[XH_SAMP]; sp->sampseed = sp->blob[XH_SAMP + 1];
 	sp->ntype = (int)sp->blob[XH_NTYPE]; sp->tmode = (int)sp->blob[XH_TMODE]; sp->fetype = (int)sp->blob[XH_FETYPE];
-	sp->extq = NULL; sp->extc = NULL; sp->etype = NULL;
+	sp->extq = NULL; sp->extc = NULL; sp->etype = NULL; sp->tdesc = NULL;
 	if (sp->ntype < 0 || sp->ntype > 1000 || sp->tmode < 0 || sp->tmode > 2) return 198;
 	if (sp->memmode < 0 || sp->memmode > 3 || sp->ntv < 0 || sp->nus < 0 || sp->nint < 0 || sp->sampnum < 0 || sp->aom < 0 || sp->aom > 2) return 198;
 	if (sp->n < 2 || sp->m < 1) return 198;
@@ -1434,7 +1375,14 @@ static int spec_read(Spec *sp, nwint L) {
 	{ int anyx = 0; for (k = 0; k < NXMAX; k++) if (sp->xact[k] > 0) anyx = 1; if (anyx && !sp->hast) return 198; }
 	pos = HDR;
 	sp->ev = sp->blob + pos; pos += 3 * sp->m;
-	if (sp->ntype > 0) { sp->etype = sp->blob + pos; pos += sp->m; }
+	if (sp->ntype > 0) {
+		int nxall = 0;
+		for (k = 0; k < NXMAX; k++) nxall += sp->xact[k];
+		sp->etype = sp->blob + pos; pos += sp->m;
+		sp->tdesc = sp->blob + pos; pos += 2 * (nwint)nxall;
+		if (sp->blob[XH_AOM] != 0.0) { SF_error("rem_sim: typed events cannot be combined with the actor-oriented model\n"); return 198; }
+		for (e = 0; e < NEFF; e++) if (sp->act[e]) { SF_error("rem_sim: typed events cannot be combined with the 27 effects of relevent\n"); return 198; }
+	}
 	if (sp->hast) { sp->abst = sp->blob + pos; pos += sp->m; }
 	if (sp->ntv > 0) { sp->tvx = sp->blob + pos; pos += (nwint)sp->ntv * (sp->m + 1) * sp->n; }
 	sp->usx = NULL; sp->evw = NULL; sp->intab = NULL;
@@ -1469,12 +1417,13 @@ static int spec_read(Spec *sp, nwint L) {
 			for (c = 0; c < nc; c++) { sp->pall[cnt].eff = e; sp->pall[cnt].col = (e >= 19 && e <= 21) ? c + 1 : c; cnt++; }
 		}
 		{
-			int tvb = 0, nxb = 0;
+			int tvb = 0, nxb = 0, nxord = 0;
 			sp->extq = (int *)calloc((size_t)(cnt + 64), sizeof(int)); sp->extc = (int *)calloc((size_t)(cnt + 64), sizeof(int));
 			if (!sp->extq || !sp->extc) return 909;
 			for (e = 0; e < NXMAX; e++) if (sp->xact[e] > 0) {
 				for (c = 0; c < sp->xact[e]; c++) {
 					sp->pall[cnt].eff = XE0 + e;
+					sp->pall[cnt].ord = nxord++;
 					sp->pall[cnt].col = ((e >= XTV0 && e <= 25) ? tvb + c : ((e >= XUS || sp->ntype > 0) ? c : 0));
 					if (e < XINT) { sp->extq[nxb] = e; sp->extc[nxb] = sp->pall[cnt].col; nxb++; }
 					cnt++;
@@ -1570,7 +1519,6 @@ STDLL stata_call(int argc, char *argv[]) {
 		todo = 2;
 	}
 	if (rc == 0 && sp.P != Pt) { SF_error("rem_sim: parameter count does not match the model\n"); rc = 198; }
-	if (rc == 0 && sp.ntype > 0 && (code == 40 || code == 42)) { SF_error("rem_sim: residuals and simulation are not available for typed events\n"); rc = 198; }
 	if (rc == 0 && code == 42) {
 		/* simulation: events SIM_n0 .. m-1 are drawn from the model at theta (todo = number of events kept from the data) */
 		size_t q, mm = (size_t)sp.m;
@@ -1585,6 +1533,7 @@ STDLL stata_call(int argc, char *argv[]) {
 				SF_vstore(2, (ST_int)(3 + 3 * q), sp.ev[3 * q + 1]);
 				SF_vstore(2, (ST_int)(4 + 3 * q), sp.ev[3 * q + 2]);
 			}
+			if (sp.etype) for (q = 0; q < mm; q++) SF_vstore(2, (ST_int)(2 + 3 * mm + q), sp.etype[q]);
 		}
 		free(sp.blob); free(sp.pall); free(sp.par); free(sp.extq); free(sp.extc);
 		free(theta); free(g); free(H); free(Exx);
@@ -1596,8 +1545,8 @@ STDLL stata_call(int argc, char *argv[]) {
 		double *res;
 		DG_k = todo < 1 ? 1 : todo;
 		DG_out = (double *)calloc(tot, sizeof(double));
-		DG_v = (double *)malloc(nn * sizeof(double));
-		DG_w = (double *)malloc(nn * sizeof(double));
+		DG_v = (double *)malloc(nn * (size_t)(sp.ntype > 0 ? sp.ntype : 1) * sizeof(double));
+		DG_w = (double *)malloc(nn * (size_t)(sp.ntype > 0 ? sp.ntype : 1) * sizeof(double));
 		if (!DG_out || !DG_v || !DG_w) rc = 909;
 		else {
 			for (q = 0; q < 6 * ((size_t)sp.m + 1); q++) DG_out[q] = NAN;
@@ -1619,7 +1568,7 @@ STDLL stata_call(int argc, char *argv[]) {
 	}
 	if (rc == 0) {
 		int wantexx = (code == 30);
-		if (sp.ntype > 0) { usedense = 1; rc = run_typed(&sp, theta, todo, &ll, g, H, Exx); }
+		if (sp.ntype > 0 && code != 30) { usedense = 1; rc = run(&sp, theta, todo, 1, wantexx, &ll, g, H, Exx); }
 		else if (code == 21) { usedense = 1; rc = run(&sp, theta, todo, 1, wantexx, &ll, g, H, Exx); }
 		else {
 			rc = run(&sp, theta, todo, 0, wantexx, &ll, g, H, Exx);

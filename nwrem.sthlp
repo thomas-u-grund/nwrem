@@ -170,8 +170,9 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt totaldegsender}, {opt totaldegreceiver}}in-degree plus out-degree of the sender, of the receiver{p_end}
 {synopt:{opt otp}, {opt itp}, {opt osp}, {opt isp}}outgoing and incoming two-paths, outgoing and incoming shared partners: sum over third actors of the smaller of the two weighted counts{p_end}
 {synopt:{opt unique}}count the third actors of {opt otp}, {opt itp}, {opt osp}, {opt isp} instead of summing the smaller weighted count{p_end}
-{synopt:{opt type(varname)}}event types: a numeric variable of the current dataset with one row per event (row i is event i, in the order in which the events were given to {help nwset}); the risk set becomes the set of all (type, sender, receiver) triples{p_end}
-{synopt:{opt considertype(string)}}how the statistics below treat the types: {opt ignore} (default; the history of all events, one coefficient), {opt separate} (one coefficient per type of the past events) or {opt interact} (one coefficient per past type and type of the candidate event){p_end}
+{synopt:{opt type(varname)}}event types: a numeric variable with one row per event (row i is event i, in the order in which the events were given to {help nwset}); the risk set becomes the set of all (type, sender, receiver) triples{p_end}
+{synopt:{opt typeframe(framename)}}the frame that holds the variable of {opt type()} (default: the current dataset){p_end}
+{synopt:{opt considertype(string)}}how the history statistics treat the types: {opt ignore} (default; the history of all events, one coefficient), {opt separate} (one coefficient per type of the past events) or {opt interact} (one coefficient per past type and type of the candidate event); for all statistics or {it:effect}{bf:=}{it:mode} for some{p_end}
 {synopt:{opt fetype}}fixed effects of the event types (a dummy for every type but the first); needs {opt type()}{p_end}
 {synopt:{opt recencycontinue}}1/(t - t' + 1), where t' is the time of the last event of the same dyad (0 if none){p_end}
 {synopt:{opt recencysendsender}}the same with the last time the sender sent an event{p_end}
@@ -312,20 +313,23 @@ is estimable with the waiting-time likelihood ({opt interval}) only; with the or
 as not identified.
 
 {pstd}
-{bf:Typed events}: {opt type(varname)} names a numeric variable of the current dataset that holds the type of each event, one row per
-event. The events are taken in the order in which they were given to {help nwset} (row {it:i} of the dataset is event {it:i}; the
-events are then sorted by time like all events), and every distinct value is a type. The model is the tie-oriented model for events
-of several types: the risk set is the set of triples (type, sender, receiver) and the probability of an event is proportional to the
-exponential of the linear predictor of its triple, as in {cmd:remify(..., extend_riskset_by_type = TRUE)} followed by
-{cmd:remstats()} with {cmd:consider_type} and {cmd:FEtype()}. {opt fetype} adds a dummy for every type but the first (the first value
-of the variable is the reference). With {opt considertype(ignore)} each history statistic counts the past events of all types; with
-{opt considertype(separate)} it is replaced by one statistic per type (the past events of that type) and with
-{opt considertype(interact)} by one statistic per pair (type of the past events, type of the candidate event); the coefficients are
-named {cmd:inertia_t}{it:v}, {cmd:inertia_t}{it:v}{cmd:_t}{it:w} and {cmd:fetype_t}{it:v} after the values {it:v}, {it:w} of the
-variable. Typed events work with the history statistics ({opt inertia}, {opt reciprocity}, the degree, two-path and recency
-statistics, {opt baseline}), with {opt fetype}, and with both likelihoods. They cannot be combined with the 27 effects of relevent,
-covariates, {opt riskset()}, {opt entry()}, {opt exit()}, {opt memory()}, {opt scaling()}, {opt sampnum()}, {opt actor()},
-{opt undirected}, {opt evweight}, or {cmd:estat residuals} and {cmd:estat simulate}.
+{bf:Typed events}: {opt type(varname)} names a numeric variable that holds the type of each event, one row per
+event. The variable is a variable of the current dataset or, with {opt typeframe(framename)}, of another frame (use a frame when the
+current dataset holds covariates, as the dataset of {opt tvid()} or {opt tiecov()}). The events are taken in the order in which they were given to {help nwset}
+(row {it:i} is event {it:i}; the events are then sorted by time like all events), and every distinct value is a type. The model is the
+tie-oriented model for events of several types: the risk set is the set of triples (type, sender, receiver) and the probability of an
+event is proportional to the exponential of the linear predictor of its triple, as in {cmd:remify(..., extend_riskset_by_type = TRUE)}
+followed by {cmd:remstats()} with {cmd:consider_type} and {cmd:FEtype()}. {opt fetype} adds a dummy for every type but the first (the
+first value of the variable is the reference). {opt considertype()} works for the history statistics ({opt inertia}, {opt reciprocity},
+the degree, two-path and recency statistics) and either applies to all of them or to named ones, as in
+{cmd:considertype(inertia=separate otp=interact)}: with {opt ignore} the statistic counts the past events of all types (one coefficient),
+with {opt separate} it is replaced by one statistic per type (the past events of that type) and with {opt interact} by one statistic per
+pair (type of the past events, type of the candidate event); the coefficients are named {cmd:inertia_t}{it:v},
+{cmd:inertia_t}{it:v}{cmd:_t}{it:w} and {cmd:fetype_t}{it:v} after the values {it:v}, {it:w} of the variable. Typed events work with
+all the statistics of remstats ({opt baseline}, covariates, tie and user statistics, interactions), with {opt memory()}, {opt scaling()},
+{opt evweight}, {opt riskset()}, {opt entry()}, {opt exit()}, {opt sampnum()}, {opt undirected}, both likelihoods, {cmd:estat residuals}
+and {cmd:estat simulate} (the simulated events carry a type). The 27 effects of relevent and {opt actor()} have no typed version in
+remstats and cannot be combined with {opt type()}.
 
 {pstd}
 {bf:Waiting-time likelihood.} With {opt interval} the model is the full continuous-time model of Butts (2008): the

@@ -70,9 +70,13 @@ capture nwrem evs, fetype inertia
 assert _rc == 198
 capture nwrem evs, type(type) nodsnd
 assert _rc == 198
-capture nwrem evs, type(type) inertia scaling(prop)
+capture nwrem evs, type(type) inertia actor(sender)
 assert _rc == 198
-capture nwrem evs, type(type) inertia memory(window) memvalue(5)
+capture nwrem evs, type(type) inertia considertype(inertia=both)
+assert _rc == 198
+capture nwrem evs, type(type) inertia typeframe(nosuchframe)
+assert _rc == 111
+capture nwrem evs, type(nosuchvar) inertia
 assert _rc == 198
 capture nwrem evs, considertype(separate) inertia
 assert _rc == 198
