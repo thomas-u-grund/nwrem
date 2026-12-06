@@ -1,0 +1,13 @@
+. nwrem core12, undirected inertia degreemin degreemax condition(1)
+------------------------------------------------------------
+Relational event model for undirected events (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -236.5483
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .6289671   .1000606     6.29   0.000
+   degreemin |  -.1263346   .0758544    -1.67   0.096
+   degreemax |  -.0494166   .0513501    -0.96   0.336
+-----------------------------------------------------

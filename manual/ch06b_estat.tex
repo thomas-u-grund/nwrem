@@ -1,6 +1,6 @@
 \chapter{Diagnostics and graphs after the fit}\label{ch:estat}
 
-After a fit, three \texttt{estat} subcommands check how well the model reproduces the data: \texttt{estat rank}, \texttt{estat actors} and \texttt{estat time}. They are extensions of \nwrem{}: \relevent{} has no such methods. Each one evaluates the fitted linear predictor of \emph{every} dyad of the risk set at \emph{every} event, at the coefficients in \texttt{e(b)}, and summarises the result in a table and a graph. The estimation results and the data in memory are not changed. All examples of this chapter use the model of Section~\ref{sec:ex-history} with the activity and the history effects, fitted to the e-mails of the first five days (631 events, 144 actors, 20,592 ordered pairs); the do-file is \texttt{ex10\_estat.do}.
+After a fit, three \texttt{estat} subcommands check how well the model reproduces the data: \texttt{estat rank}, \texttt{estat actors} and \texttt{estat time}; \texttt{estat residuals} and \texttt{estat simulate} are described at the end of the chapter. They are extensions of \nwrem{}: \relevent{} has no such methods. Each one evaluates the fitted linear predictor of \emph{every} dyad of the risk set at \emph{every} event, at the coefficients in \texttt{e(b)}, and summarises the result in a table and a graph. The estimation results and the data in memory are not changed. All examples of this chapter use the model of Section~\ref{sec:ex-history} with the activity and the history effects, fitted to the e-mails of the first five days (631 events, 144 actors, 20,592 ordered pairs); the do-file is \texttt{ex10\_estat.do}.
 \begin{lstlisting}
 . nwrem mail, nodsnd nidrec frpsndsnd frrecsnd
 \end{lstlisting}
@@ -88,3 +88,13 @@ With 628 events observed and 776 expected, the level is about right overall, but
 \caption{\texttt{estat time, bins(8)}. Left: after the ordinal fit, the number of top-10 hits per bin, observed and expected under the model (horizontal axis: mean event time of the bin, in days). Right: after the waiting-time fit, the number of events per bin, observed and expected (the time is in the unit of the fit).}\label{fig:estat-time}
 \end{figure}
 The graph (Figure~\ref{fig:estat-time}) plots the observed and the expected quantity against the mean event time of the bin, with the bins in order.
+
+\section{Schoenfeld residuals: \texttt{estat residuals}}\label{sec:estat-resid}
+
+\texttt{estat residuals} computes, for every coefficient and every event, the Schoenfeld residual: the statistic of the observed dyad minus its expectation over the risk set under the fitted model. The table gives, for each coefficient, the number of events, the mean of the residuals, the standard deviation of the standardised residuals and the correlation of the standardised residual with the event number, with its $p$-value. A trend means that the effect changes over time. The graph plots the standardised residuals of one coefficient (\opt{coef()}) with a smoother; \opt{frame()} keeps all residuals in a frame, with variables named \texttt{res\_}\textit{coefficient}. \opt{noplot} and the graph options of Section~\ref{sec:estat-options} apply.
+\showlog{rs_resid}
+
+\section{Simulating event sequences: \texttt{estat simulate}}\label{sec:estat-sim}
+
+\texttt{estat simulate} draws event sequences from the fitted model. The first \opt{nstart()} events of the data are kept as the history, and the following events are drawn one at a time, the pair from the model and the time from the waiting-time model. \opt{nsim()} sequences are drawn, \opt{seed()} fixes the random numbers, and \opt{frame()} receives them, with the variables \texttt{rep}, \texttt{sender}, \texttt{receiver} and \texttt{time}.
+\showlog{rs_sim}

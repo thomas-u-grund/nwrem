@@ -1,0 +1,82 @@
+\chapter{Statistics, event types and models of the remstats family}\label{ch:remstats}
+
+Besides the 27 effects of Chapter~\ref{ch:effects}, \nwrem{} fits the statistics of the R package \remstats{}~\cite{remstats} and the models that \remstats{} and \texttt{remstimate}~\cite{remstimate} are built for. The two families can be combined in one directed model; \opt{undirected}, \opt{type()} and \opt{actor()} allow the \remstats{} family only. The options of the family are described in the sections below and listed in Chapter~\ref{ch:options}. Their estimates are the maximum of the likelihood (or the posterior mode) of the statistics that \remstats{}~\remstatsver{} computes, and the likelihood is the same ordinal or waiting-time likelihood as before (Chapter~\ref{ch:model}). The coefficients stand after those of the 27 effects, in the order of Table~\ref{tab:remstats}, and carry the name of the option (\texttt{inertia}, \texttt{tvsend\_x}, \texttt{tie\_w}, \texttt{user\_UM}, \texttt{inertia\#reciprocity}).
+
+\section{Statistics of the history}\label{sec:rem-history}
+
+Let $H_i(j,k)$ be the weighted number of events from $j$ to $k$ before event~$i$. With the default memory every earlier event counts~1; \opt{memory()} (below) and \opt{evweight} (Section~\ref{sec:rem-weights}) change the weights. Write $H_i(j,\cdot)=\sum_l H_i(j,l)$ and $H_i(\cdot,k)=\sum_l H_i(l,k)$.
+
+\begin{table}[t]
+\centering\footnotesize\renewcommand{\arraystretch}{1.3}
+\caption{The statistics of the \remstats{} family (directed events).}\label{tab:remstats}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{6.6cm}@{}}
+\toprule
+Option & \remstats{} & Statistic $x(j,k)$\\
+\midrule
+\opt{inertia} & \texttt{inertia} & $H(j,k)$\\
+\opt{reciprocity} & \texttt{reciprocity} & $H(k,j)$\\
+\opt{indegsender}, \opt{indegreceiver} & \texttt{indegreeSender}, \texttt{indegreeReceiver} & $H(\cdot,j)$, $H(\cdot,k)$\\
+\opt{outdegsender}, \opt{outdegreceiver} & \texttt{outdegreeSender}, \texttt{outdegreeReceiver} & $H(j,\cdot)$, $H(k,\cdot)$\\
+\opt{totaldegsender}, \opt{totaldegreceiver} & \texttt{totaldegreeSender}, \texttt{totaldegreeReceiver} & $H(j,\cdot)+H(\cdot,j)$, $H(k,\cdot)+H(\cdot,k)$\\
+\opt{otp} & \texttt{otp} & $\sum_{h}\min\{H(j,h),H(h,k)\}$\\
+\opt{itp} & \texttt{itp} & $\sum_{h}\min\{H(h,j),H(k,h)\}$\\
+\opt{osp} & \texttt{osp} & $\sum_{h}\min\{H(j,h),H(k,h)\}$\\
+\opt{isp} & \texttt{isp} & $\sum_{h}\min\{H(h,j),H(h,k)\}$\\
+\opt{recencycontinue} & \texttt{recencyContinue} & $1/(t-t'+1)$, $t'$ the time of the last event from $j$ to $k$ (0 if none)\\
+\opt{recencysendsender}, \opt{recencysendreceiver} & \texttt{recencySendSender}, \texttt{recencySendReceiver} & the same with the last time $j$ (respectively $k$) sent\\
+\opt{recencyreceivesender}, \opt{recencyreceivereceiver} & \texttt{recencyReceiveSender}, \texttt{recencyReceiveReceiver} & the same with the last time $j$ (respectively $k$) received\\
+\opt{baseline} & \texttt{baseline} & the constant 1\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\raggedright\footnotesize The sums run over the actors $h$ other than $j$ and $k$. \opt{otp}, \opt{itp}, \opt{osp} and \opt{isp} are the statistics of \remstats{}; \opt{otpsnd}, \opt{itpsnd}, \opt{ospsnd} and \opt{ispsnd} of Chapter~\ref{ch:effects} are those of \relevent{} and take no memory.
+\end{table}
+
+\opt{unique} counts the third actors $h$ for which both counts are positive instead of summing the smaller of the two weighted counts (\texttt{unique = TRUE} of \remstats{}). \opt{baseline} is a constant; it cancels in the ordinal likelihood and is estimable only with \opt{interval}, where it is the log of the rate of a pair with all other statistics zero.
+
+\paragraph{Memory.} \opt{memory(type)} with \opt{memvalue()} weights the earlier events $k$ by their distance in time to the event $i$ at which the statistic is computed: \opt{full} (default; weight 1), \opt{window} (weight 1 for $t_i-t_k\le L$, else 0, with $L$ the value), \opt{decay} (weight $\exp\{-(t_{i-1}-t_k)\ln 2/L\}$, with a half-life $L$; the time $t_{i-1}$ of the previous event is used, as in \remstats{}) and \opt{interval} (weight 1 for $L_1<t_i-t_k\le L_2$, with the two values). The memory applies to all statistics of Table~\ref{tab:remstats}, to \opt{evweight} and to the recency statistics. With the ordinal likelihood \remstats{} measures distance by the number of the event, not by its time; \nwrem{} does the same (\opt{memtime(order)}, the default) and uses the event times with \opt{interval} or \opt{memtime(actual)}.
+
+\paragraph{Scaling.} \opt{scaling(prop)} divides the degree statistics by the total weight of the history (the total degrees by twice that), \opt{inertia} by the out-degree $H(j,\cdot)$ of the sender and \opt{reciprocity} by the in-degree $H(\cdot,j)$ of the sender, and takes $1/(n-1)$ where the divisor is 0. \opt{scaling(std)} replaces the statistic at each event by its $z$-score over the dyads of the risk set (with the standard deviation that divides by the number of dyads minus one). A single word applies to all statistics; \opt{scaling(inertia=prop outdegsender=std)} sets it statistic by statistic.
+
+\section{Covariates, user statistics and interactions}\label{sec:rem-cov}
+
+\paragraph{Pairwise covariates of actor variables.} \opt{same()}, \opt{difference()}, \opt{signeddifference()}, \opt{average()}, \opt{minimum()} and \opt{maximum()} build a covariate of the pair from a per-actor variable $z$ of the current dataset (with the matching rules of Section~\ref{sec:covactors}): $1\{z_j=z_k\}$, $|z_j-z_k|$, $z_j-z_k$, $(z_j+z_k)/2$, $\min(z_j,z_k)$ and $\max(z_j,z_k)$. They are the statistics \texttt{same}, \texttt{difference}, \texttt{average}, \texttt{minimum} and \texttt{maximum} of \remstats{} for a fixed attribute and are entered like the covariates of Section~\ref{sec:covevent}.
+
+\paragraph{Actor covariates that change over time.} \opt{tvsend()}, \opt{tvreceive()}, \opt{tvsame()}, \opt{tvdifference()}, \opt{tvsigneddifference()}, \opt{tvaverage()}, \opt{tvminimum()} and \opt{tvmaximum()} are the same statistics for variables whose values change. The current dataset has one row per actor and change: \opt{tvid(varname)} names the actor (the node name), \opt{tvtime(varname)} the time from which the value holds, and the variables of the options hold the values. The value that counts at an event is the last one at or before it; give every actor a row at the start.
+
+\paragraph{Covariates of the pair that change over time.} \opt{tiecov(varlist)} with \opt{tieid1()}, \opt{tieid2()} and \opt{tietime()} reads dyadic covariates from the current dataset, one row per pair and change (sender, receiver, time from which the value holds); a pair without a row has the value 0 until its first row (\texttt{tie()} of \remstats{}).
+
+\paragraph{User statistics.} \opt{userstat(namelist)} takes Mata matrices with one row per event (in the order of the times) and $n^2$ columns, the cell of sender $j$ and receiver $k$ being column $(j-1)n+k$; the value at the event is the statistic (\texttt{userStat()} of \remstats{}). A statistic that is constant over the pairs is an event covariate, which can enter interactions.
+
+\paragraph{Interactions.} \opt{interactions(a*b)} adds the product of two coefficients of the \remstats{} family, named as in the coefficient table, for example \opt{interactions(inertia*tvsend\_x)}; both main effects must be in the model. The coefficient is called \texttt{a\#b}.
+
+\section{Event weights and sampling the risk set}\label{sec:rem-weights}
+
+\paragraph{Weights.} \opt{evweight} weights each earlier event in the history by the value of the event (the third variable of \texttt{nwset ..., eventtime()}); this is the \texttt{weight} column of \texttt{remify}. The weights multiply the memory weight.
+
+\paragraph{Case-control sampling.} With the ordinal likelihood \opt{sampnum(\#)} compares each event not with all the other pairs of its risk set but with a random sample of \# of them, the sampled pairs being weighted by the size of the risk set so that the denominator of equation~(\ref{eq:ordinal}) estimates the full one. \opt{seed()} fixes the sample; a sample of the whole risk set gives the full likelihood. The standard errors are those of the sampled likelihood.
+
+\section{Typed events}\label{sec:rem-types}
+
+When the events have types (a call, an e-mail, a meeting), the model can ask which type an event had as well as who sent it to whom. \opt{type(varname)} names a numeric variable that holds the type of each event, one row per event, in the order in which the events were given to \texttt{nwset}; the variable is in the current dataset or, with \opt{typeframe(framename)}, in another frame (necessary when the current dataset holds covariates, which have one row per actor). Each distinct value is a type, $c=1,\dots,C$ in increasing order. The risk set becomes the set of all triples $(c,j,k)$, $C\,n(n-1)$ of them, as in \texttt{remify(..., extend\_riskset\_by\_type = TRUE)}, and the ordinal likelihood (\ref{eq:ordinal}) sums over these triples.
+
+\opt{fetype} adds a dummy variable for every type except the first, with the coefficients \texttt{fetype\_t}$v$, $v$ a value of the variable: the rate of events of that type relative to the first (\texttt{FEtype()} of \remstats{}).
+
+\opt{considertype()} decides how the statistics of the history of Table~\ref{tab:remstats} treat the types, as \texttt{consider\_type} of \remstats{}. With \opt{ignore} (default) $H(j,k)$ counts the earlier events of all types and has one coefficient. With \opt{separate} there is one statistic for each type $v$ of the past events, $H_v(j,k)$, which is the same for every type of the candidate event, and so $C$ coefficients, named \texttt{inertia\_t}$v$. With \opt{interact} there is one coefficient for each pair $(v,w)$ of the type of the past events and the type of the candidate event, the statistic $H_v(j,k)\,1\{c=w\}$, named \texttt{inertia\_t}$v$\texttt{\_t}$w$. \opt{considertype(separate)} applies to all statistics of the history in the model; \opt{considertype(inertia=separate otp=interact)} sets it effect by effect. \opt{baseline} and the covariates have one coefficient in every case.
+
+Typed events work with all statistics of this chapter, with \opt{memory()}, \opt{scaling()}, \opt{evweight}, \opt{riskset()}, \opt{entry()}, \opt{exit()}, \opt{sampnum()} and \opt{undirected}, with both likelihoods, and with \texttt{estat residuals} and \texttt{estat simulate}. With \opt{scaling(std)} the $z$-score runs over all $C\,n(n-1)$ triples, as in \remstats{}. The 27 effects of \relevent{} and \opt{actor()} cannot be combined with \opt{type()}: \remstats{} has no typed version of them (the actor-oriented model of \remstats{} does not model the type).
+
+\section{Undirected events}\label{sec:rem-undir}
+
+With the option \opt{undirected} the events are read as acts between two actors without a direction: the risk set holds the $n(n-1)/2$ unordered pairs, and the history is symmetric ($H(j,k)=H(k,j)$). The statistics are \opt{inertia}, \opt{degreemin} and \opt{degreemax} (the smaller and the larger of the two actors' degrees), \opt{degreediff} (the absolute difference of the degrees), \opt{totaldegreedyad} (their sum), \opt{sp} (shared partners, $\sum_h\min\{H(j,h),H(k,h)\}$, with \opt{unique}), \opt{recencycontinue} and \opt{baseline}, with the memory and the covariates above; the statistics of directed events (\opt{reciprocity}, \opt{otp}, \dots{}) and the 27 effects are refused. In the table the statistics carry the names of the options.
+
+\section{The actor-oriented model}\label{sec:rem-actor}
+
+The actor-oriented model of \remstats{} and \texttt{remstimate} splits an event into two choices. In the \emph{sender stage} (\opt{actor(sender)}) the sender is chosen among all actors, with the probability
+\[ P(s_i=j)=\frac{\exp\{\theta^{\top}x(j;h_i)\}}{\sum_{l}\exp\{\theta^{\top}x(l;h_i)\}} \]
+of statistics of the sender (\opt{outdegsender}, \opt{indegsender}, \opt{totaldegsender}, \opt{recencysendsender}, \opt{recencyreceivesender}, \opt{tvsend()}, \opt{nodsnd}, \opt{nidsnd}, \dots{}); with \opt{interval} the sender stage is a model of the rates of the senders. In the \emph{receiver stage} (\opt{actor(receiver)}) the receiver is chosen among the other actors given the observed sender, with the statistics of the pair and of the receiver (\opt{inertia}, \opt{reciprocity}, \opt{indegreceiver}, \dots). The two stages are fitted separately and the log likelihood of the model is the sum of the two. The receiver stage has the ordinal likelihood only.
+
+\section{Bayesian estimation}\label{sec:rem-bayes}
+
+\opt{bayes(mcmc)} and \opt{bayes(sir)} draw from the posterior distribution around the posterior mode, with the priors of Section~\ref{sec:priors} (\opt{priormean()}, \opt{priorscale()}, \opt{priordf()}). \opt{mcmc} is a random-walk Metropolis sampler whose step size is tuned during the burn-in; \opt{sir} is sampling importance resampling from a multivariate $t$ distribution at the mode. \opt{draws()} (default 2,000), \opt{burnin()} (500) and \opt{thin()} (1) set the length of the chain, \opt{seed()} fixes the random numbers. The table shows the posterior means and standard deviations; \texttt{e(draws)} holds the draws, \texttt{e(ci\_post)} the 2.5\% and 97.5\% quantiles, \texttt{e(accept)} the acceptance rate and \texttt{e(ess)} the effective sample size. The sampler of \texttt{remstimate} is Hamiltonian Monte Carlo; \nwrem{} does not reproduce it, and the draws of the two programs are not comparable draw by draw, but both sample the same posterior.

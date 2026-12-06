@@ -7,8 +7,8 @@ invalid syntax
 return code: 198
 
 . capture noisily nwrem mail, nodsnd priorscale(2)
-priormean(), priorscale() and priordf() belong to posterior-mode estimation: add
-the option postmode.
+priormean(), priorscale() and priordf() belong to posterior-mode and Bayesian
+estimation: add the option postmode or bayes().
 invalid syntax
 
 . display "return code: " _rc

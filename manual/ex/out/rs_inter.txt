@@ -1,0 +1,14 @@
+. nwrem core12, inertia reciprocity interactions(inertia*reciprocity) condition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -283.8971
+------------------------------------------------------------
+----------------------------------------------------------------
+                 core12 | Coefficient  Std. err.      z    P>|z|
+------------------------+---------------------------------------
+                inertia |   .5775276   .0809917     7.13   0.000
+            reciprocity |   .4372487    .104457     4.19   0.000
+                        |
+c.inertia#c.reciprocity |  -.0358536   .0326701    -1.10   0.272
+----------------------------------------------------------------

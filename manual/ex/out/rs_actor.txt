@@ -1,0 +1,27 @@
+. nwrem core12, actor(sender) outdegsender indegsender condition(1)
+------------------------------------------------------------
+Actor-oriented relational event model, sender stage (ordinal partial likelihood, M
+> LE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -154.4651
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+ indegsender |  -.0781344   .0626368    -1.25   0.212
+outdegsender |   .1730389   .0430778     4.02   0.000
+-----------------------------------------------------
+
+. nwrem core12, actor(receiver) inertia reciprocity condition(1)
+------------------------------------------------------------
+Actor-oriented relational event model, receiver stage (ordinal partial likelihood,
+>  MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -119.0795
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .4760153   .1185702     4.01   0.000
+ reciprocity |   .7679105   .1689003     4.55   0.000
+-----------------------------------------------------

@@ -12,6 +12,8 @@
 \newcommand{\nwrem}{\texttt{nwrem}}
 \newcommand{\relevent}{\texttt{relevent}}
 \newcommand{\releventver}{1.2-1}
+\newcommand{\remstats}{\texttt{remstats}}
+\newcommand{\remstatsver}{4.1.0}
 % \opt sets an option name in typewriter type and lets long names break after ( : , and _ so that they do not run into the next table column
 \ExplSyntaxOn
 \tl_new:N \l__nwrem_opt_tl
@@ -31,12 +33,12 @@
 \newcommand{\showlogpart}[3]{\lstinputlisting[firstline=#2,lastline=#3]{ex/out/#1.txt}}
 \newcommand{\inc}[1]{\typeout{>>>#1}\input{#1}}
 \input{gen_validnums.tex}
-\newcommand{\manualseries}{1.7}
-% The manual is labelled by the minor series (valid for 1.7.x): change \manualseries only for a new minor or major release whose documented behaviour changed.
+\newcommand{\manualseries}{1.8}
+% The manual is labelled by the minor series (valid for 1.8.x): change \manualseries only for a new minor or major release whose documented behaviour changed.
 \newcommand{\pkgversion}{1.8.0}
 \newcommand{\pkgdate}{6 December 2026}
 % Exact version and date of the release that produced the listings; the examples were run with the nwcommands core version \corever.
-\newcommand{\corever}{3.41.0}
+\newcommand{\corever}{3.47.0}
 % The manual has a Zenodo record; its DOI is printed in the citation.
 \newcommand{\manualdoi}{10.5281/zenodo.24398012}
 \newcommand{\manualurl}{https://nwcommands.org/nwrem/nwrem_manual.pdf}
@@ -61,6 +63,7 @@
 \inc{ch03_start}
 \inc{ch04_options}
 \inc{ch05_effects}
+\inc{ch05b_remstats}
 \inc{ch06_results}
 \inc{ch06b_estat}
 \inc{ch07_examples}
@@ -73,6 +76,8 @@
 \begin{thebibliography}{99}
 \bibitem{butts2008} Butts, C.T. (2008). A relational event framework for social action. \emph{Sociological Methodology} 38(1), 155--200. \url{https://doi.org/10.1111/j.1467-9531.2008.00203.x}
 \bibitem{relevent} Butts, C.T. \emph{relevent: Relational Event Models}. R package (compared with version 1.2-1). \url{https://CRAN.R-project.org/package=relevent}
+\bibitem{remstats} Meijerink-Bosman, M., Arena, G., Mulder, J., Leenders, R., Vieira, F., Filippi-Mazzola, E.  \emph{remstats: Computing Statistics for Relational Event History Data}. R package (compared with version \remstatsver). \url{https://CRAN.R-project.org/package=remstats}
+\bibitem{remstimate} Arena, G., Mulder, J., Meijerink-Bosman, M. \emph{remstimate: Optimization and Bayesian Inference Frameworks for Modeling Relational Event History}. R package. \url{https://CRAN.R-project.org/package=remstimate}
 \bibitem{cox1972} Cox, D.R. (1972). Regression models and life-tables. \emph{Journal of the Royal Statistical Society, Series B} 34(2), 187--220.
 \bibitem{michalski2020} Michalski, R. (2020). Manufacturing company email metadata and corporate hierarchy. Harvard Dataverse, V2. \url{https://doi.org/10.7910/DVN/6Z3CGX} (CC0 1.0).
 \bibitem{nurek2020} Nurek, M., Michalski, R. (2020). Combining machine learning and social network analysis to reveal the organizational structures. \emph{Applied Sciences} 10(5), 1699.

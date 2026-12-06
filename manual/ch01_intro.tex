@@ -23,11 +23,12 @@ Where the two programs differ in a way that matters to a user, this manual says 
 \begin{itemize}[nosep]
   \item \textbf{Likelihoods.} The ordinal partial likelihood and the waiting-time (interval) likelihood, each with maximum likelihood or with the posterior mode under independent Student $t$ priors, and the conditioning on the first events (Chapter~\ref{ch:model}).
   \item \textbf{Effects.} All statistics of \relevent{} that are not identically zero: the degree and inertia effects, the recency effects, the covariate effects (of actors and of pairs, with several covariates per option), the triadic and shared-partner effects, the fixed effects of the actors and six participation shifts (Chapter~\ref{ch:effects}).
+  \item \textbf{Statistics and models of the R package \remstats{}.} Inertia, reciprocity, degrees, two-paths, shared partners and recency, with memory (window, decay, interval) and scaling; baseline; actor covariates that change over time; covariates of the pair; user statistics; interactions; event weights; case-control sampling of the risk set; typed events; undirected events; the actor-oriented model (Chapter~\ref{ch:remstats}). Bayesian estimation by random-walk Metropolis or importance resampling (Section~\ref{sec:rem-bayes}).
   \item \textbf{Risk sets.} The complete risk set of all ordered pairs, a restriction to given pairs, and actors that enter and leave the observation.
-  \item \textbf{Postestimation.} The results of every fit are stored for \texttt{estimates} (including \texttt{estimates stats}), \texttt{lrtest} and the other standard tools (Chapter~\ref{ch:results}), and three diagnostics with graphs, \texttt{estat rank}, \texttt{estat actors} and \texttt{estat time}, which compare the fitted model with the observed events (Chapter~\ref{ch:estat}).
+  \item \textbf{Postestimation.} The results of every fit are stored for \texttt{estimates} (including \texttt{estimates stats}), \texttt{lrtest} and the other standard tools (Chapter~\ref{ch:results}), and three diagnostics with graphs, \texttt{estat rank}, \texttt{estat actors} and \texttt{estat time}, which compare the fitted model with the observed events, the Schoenfeld residuals of \texttt{estat residuals} and the simulation of event sequences by \texttt{estat simulate} (Chapter~\ref{ch:estat}).
 \end{itemize}
 
-\paragraph{What \relevent{} has that \nwrem{} does not.} Bayesian simulation (MCMC and sampling importance resampling), the sampling of the risk set (\texttt{sample.size}), the simulation of event sequences, covariates that change over time are not implemented (Chapter~\ref{ch:limits}). There is no intercept, for a reason that lies in the model (Section~\ref{sec:nointercept}).
+\paragraph{What \relevent{} has that \nwrem{} does not.} The Hamiltonian Monte Carlo sampler of \texttt{remstimate} and the simulation-based fits of \relevent{} with their random numbers are not reproduced (Chapter~\ref{ch:limits}). There is no intercept, for a reason that lies in the model (Section~\ref{sec:nointercept}).
 
 \section{Installation and requirements}\label{sec:install}
 
@@ -39,7 +40,7 @@ Where the two programs differ in a way that matters to a user, this manual says 
 \texttt{nwinstall, modelpkg(nwrem)} installs the latest release; \texttt{nwinstall, everything} installs the core and all four model packages in one step. Without \texttt{nwinstall} the package can be installed directly from its repository, and a particular version from the release tag:
 \begin{lstlisting}
 . net install nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/main/) replace
-. net install nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/v1.7.2/) replace
+. net install nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/v1.8.0/) replace
 \end{lstlisting}
 \texttt{net describe nwrem} shows the version and the distribution date of the installed package, \texttt{nwrem version} the version of the package, of the core, the plugin in use and the version of \relevent{} that the results were compared with, and \texttt{e(version)} holds the version in the stored results. Quote it when you report an analysis.
 

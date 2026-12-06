@@ -1,0 +1,21 @@
+. estat simulate, nsim(5) nstart(1) seed(3) frame(sim)
+Simulated 5 sequence(s) of 66 events after the first 1 events of the data; frame
+sim holds rep, sender, receiver and time.
+
+. frame sim: summarize time
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+        time |        330        34.5     19.0793          2         67
+
+. frame sim: tabulate rep
+
+        rep |      Freq.     Percent        Cum.
+------------+-----------------------------------
+          1 |         66       20.00       20.00
+          2 |         66       20.00       40.00
+          3 |         66       20.00       60.00
+          4 |         66       20.00       80.00
+          5 |         66       20.00      100.00
+------------+-----------------------------------
+      Total |        330      100.00

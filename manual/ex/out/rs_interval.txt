@@ -1,0 +1,13 @@
+. nwrem core12, baseline inertia reciprocity interval condition(1)
+------------------------------------------------------------
+Relational event model (waiting-time likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -101.6445
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .4098399   .0670358     6.11   0.000
+ reciprocity |   .2394678   .0765079     3.13   0.002
+    baseline |  -1.401064   .1575704    -8.89   0.000
+-----------------------------------------------------

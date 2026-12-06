@@ -4,12 +4,12 @@
 
 ## Bumping the version (one-line change)
 
-The manual's title and citation carry no version number; the title page states the series it describes (`\manualseries`, valid for 1.7.x). The exact version and date of the release that produced the listings are further macros in `nwrem_manual.tex`:
+The manual's title and citation carry no version number; the title page states the series it describes (`\manualseries`, valid for 1.8.x). The exact version and date of the release that produced the listings are further macros in `nwrem_manual.tex`:
 
-    \newcommand{\manualseries}{1.7}
-    \newcommand{\pkgversion}{1.7.0}
-    \newcommand{\pkgdate}{21 November 2026}
-    \newcommand{\corever}{3.33.0}
+    \newcommand{\manualseries}{1.8}
+    \newcommand{\pkgversion}{1.8.0}
+    \newcommand{\pkgdate}{6 December 2026}
+    \newcommand{\corever}{3.47.0}
 
 Change `\manualseries` only for a new minor or major release whose documented behaviour changed. For a patch release change `\pkgversion`, `\pkgdate` and `\corever`, rerun the examples (`make examples`, see below), rebuild (`make pdf`) and check the pages that show version strings. The tag in the installation example of `ch01_intro.tex` (`nwrem/v1.7.0/`, inside a listing, so it cannot use the macro) is the only other place with the number.
 

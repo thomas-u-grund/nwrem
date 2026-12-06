@@ -1,0 +1,17 @@
+. nwrem core12, type(type) typeframe(evt) fetype inertia reciprocity considertype(
+> inertia=interact) condition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -319.1108
+------------------------------------------------------------
+------------------------------------------------------
+       core12 | Coefficient  Std. err.      z    P>|z|
+--------------+---------------------------------------
+inertia_t1_t1 |   .5387973   .0946935     5.69   0.000
+inertia_t1_t2 |   .6081165    .154821     3.93   0.000
+inertia_t2_t1 |   .0766412   .2874643     0.27   0.790
+inertia_t2_t2 |   .8173621   .2357665     3.47   0.001
+  reciprocity |   .3971041   .0971418     4.09   0.000
+    fetype_t2 |  -1.410414   .3708172    -3.80   0.000
+------------------------------------------------------

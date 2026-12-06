@@ -1,0 +1,13 @@
+. nwrem core12, inertia outdegsender scaling(inertia=prop outdegsender=std) condit
+> ion(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -292.7166
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   2.569071   .3436328     7.48   0.000
+outdegsender |   .4738101   .1143748     4.14   0.000
+-----------------------------------------------------

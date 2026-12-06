@@ -85,6 +85,32 @@ Option & Description\\
 
 The three prior options are refused without \opt{postmode} (return code 198). The prior is the same for every coefficient, including the coefficients of the fixed effects and the covariates. The posterior mode corresponds to \texttt{fit.method="BPM"} of \relevent{} with \texttt{prior.mean}, \texttt{prior.scale} and \texttt{prior.nu}. The prior is not applied to \texttt{e(ll)}; the stored results \texttt{e(priormean)}, \texttt{e(priorscale)} and \texttt{e(priordf)} hold the prior of the fit.
 
+\section{Options of the remstats family}\label{sec:remopts}
+
+The statistics themselves are in Table~\ref{tab:remstats}; this table lists the options that choose, weight or extend them. Chapter~\ref{ch:remstats} explains each.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.7cm}>{\raggedright\arraybackslash}p{11.0cm}@{}}
+\toprule
+Option & Description\\
+\midrule\endhead
+\opt{memory(type)}, \opt{memvalue(\# [\#])} & How earlier events are weighted: \opt{full} (default), \opt{window}, \opt{decay} (half-life) or \opt{interval}; the value is the window length, the half-life, or the lower and upper limit.\\
+\opt{memtime(order|actual)} & Whether distance is measured in event numbers (default with the ordinal likelihood) or in event time (default with \opt{interval}).\\
+\opt{scaling(type)} & \opt{none} (default), \opt{prop} or \opt{std}; one word for all statistics, or a list such as \opt{scaling(inertia=prop outdegsender=std)}.\\
+\opt{unique} & Count third actors instead of summing the smaller weighted count (\opt{otp}, \opt{itp}, \opt{osp}, \opt{isp}).\\
+\opt{tvsend()}, \opt{tvreceive()}, \opt{tvsame()}, \opt{tvdifference()}, \opt{tvsigneddifference()}, \opt{tvaverage()}, \opt{tvminimum()}, \opt{tvmaximum()} with \opt{tvid()}, \opt{tvtime()} & Actor covariates that change over time (Section~\ref{sec:rem-cov}).\\
+\opt{same()}, \opt{difference()}, \opt{signeddifference()}, \opt{average()}, \opt{minimum()}, \opt{maximum()} & Pair statistics of fixed actor variables.\\
+\opt{tiecov()} with \opt{tieid1()}, \opt{tieid2()}, \opt{tietime()} & Covariates of the pair that change over time.\\
+\opt{userstat(namelist)} & User statistics from Mata matrices.\\
+\opt{interactions(a*b)} & Products of two coefficients of the family.\\
+\opt{evweight} & Weights the history by the value of the events.\\
+\opt{sampnum(\#)}, \opt{seed(\#)} & Case-control sampling of the risk set (ordinal likelihood).\\
+\opt{type(varname)}, \opt{typeframe(name)}, \opt{considertype(string)}, \opt{fetype} & Typed events (Section~\ref{sec:rem-types}).\\
+\opt{undirected} & Undirected events (Section~\ref{sec:rem-undir}).\\
+\opt{actor(sender|receiver)} & The two stages of the actor-oriented model (Section~\ref{sec:rem-actor}).\\
+\opt{bayes(mcmc|sir)}, \opt{draws(\#)}, \opt{burnin(\#)}, \opt{thin(\#)} & Bayesian estimation (Section~\ref{sec:rem-bayes}); defaults 2,000, 500 and 1.\\
+\bottomrule
+\end{longtable}
+
 \section{Other options}
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.7cm}>{\raggedright\arraybackslash}p{11.0cm}@{}}

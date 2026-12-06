@@ -1,0 +1,26 @@
+. nwrem core12, inertia reciprocity outdegsender condition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -283.7521
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .4568718   .0952851     4.79   0.000
+ reciprocity |    .371109   .0871018     4.26   0.000
+outdegsender |   .0661985   .0545576     1.21   0.225
+-----------------------------------------------------
+
+. estat residuals, noplot
+
+Schoenfeld residuals (observed minus expected statistic at each event; an
+extension of nwrem). z and p test the correlation of the standardised residual
+with the event number: a trend means that the effect changes over time.
+------------------------------------------------------------------------------
+coefficient              events  mean resid   sd (std.)  corr(event)  p
+------------------------------------------------------------------------------
+inertia                      66      0.0000      1.2165     -0.3185  0.0152
+reciprocity                  66     -0.0000      1.2167     -0.1456  0.2491
+outdegsender                 66      0.0000      0.9285     -0.2299  0.0731
+------------------------------------------------------------------------------

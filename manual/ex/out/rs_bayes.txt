@@ -1,0 +1,13 @@
+. nwrem core12, inertia reciprocity condition(1) bayes(sir) draws(1000) seed(7)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, Bayesian, posterior mean of 10
+> 00 SIR draws)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -284.4780
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .5277224   .0711158     7.42   0.000
+ reciprocity |    .354482   .0815321     4.35   0.000
+-----------------------------------------------------

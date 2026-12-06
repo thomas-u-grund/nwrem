@@ -1,0 +1,14 @@
+. nwrem core12, type(type) typeframe(evt) fetype inertia considertype(separate) co
+> ndition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -328.9262
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+  inertia_t1 |   .5270243   .0798093     6.60   0.000
+  inertia_t2 |   .9102612   .1618381     5.62   0.000
+   fetype_t2 |  -.9808293   .2763854    -3.55   0.000
+-----------------------------------------------------

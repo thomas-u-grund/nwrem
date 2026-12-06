@@ -5,10 +5,9 @@ This chapter says what \nwrem{} cannot do and which problems are known, and expl
 \section{What is not implemented}
 
 \begin{itemize}
-  \item \textbf{Bayesian simulation.} The simulation-based estimation of \relevent{} (\texttt{fit.method} MCMC and BSIR) is not implemented: its output is random and cannot be validated against the random numbers of R. The posterior mode (\opt{postmode}) is available.
-  \item \textbf{Sampling of the risk set} (\texttt{sample.size} of \relevent{}) is not implemented; the likelihood always uses the complete risk set, or the restriction of \opt{riskset()}, \opt{entry()} and \opt{exit()}.
-  \item \textbf{Simulation of event sequences} and \textbf{predictions} for new data are not implemented; the diagnostics of Chapter~\ref{ch:estat} compare the fitted model with the data at hand.
-  \item \textbf{Covariates that change over time.} All covariates (\opt{covsnd()}, \opt{covrec()}, \opt{covint()}, \opt{covevent()}) are fixed in time. Covariates that change with the events would need an event-wise data structure. Statistics of the history (degrees, inertia, recency, triads, participation shifts) change with the events by definition.
+  \item \textbf{The samplers of \relevent{} and \texttt{remstimate}.} \nwrem{} samples the posterior with random-walk Metropolis and importance resampling (Section~\ref{sec:rem-bayes}); the Hamiltonian Monte Carlo sampler of \texttt{remstimate} and the random numbers of R are not reproduced, so draws cannot be compared one by one.
+  \item \textbf{Combinations of the two families of effects.} Typed events (\opt{type()}), \opt{undirected} and \opt{actor()} work with the statistics of Chapter~\ref{ch:remstats} only; the 27 effects of \relevent{} are refused with them. Predictions for new data are not implemented; \texttt{estat simulate} simulates from the fitted model.
+  \item \textbf{Covariates of the 27 effects are fixed in time.} \opt{covsnd()}, \opt{covrec()}, \opt{covint()} and \opt{covevent()} do not change; covariates that change over time are entered with \opt{tvsend()}, \opt{tiecov()} and the related options of Section~\ref{sec:rem-cov}.
   \item \textbf{The participation shifts that are always zero.} \relevent{} defines seven participation shifts with undefined targets (for example \texttt{PSAB-B0}); its coefficients for them are always zero. \nwrem{} offers the six shifts that are not (Section~\ref{sec:ps}).
   \item \textbf{No intercept} (Section~\ref{sec:nointercept}).
   \item \textbf{Two-mode event networks} are refused.
@@ -24,7 +23,7 @@ This chapter says what \nwrem{} cannot do and which problems are known, and expl
   \item \textbf{Separation.} A coefficient that tends to minus (or plus) infinity because an actor never sends or receives, or an effect never occurs, is reported with a huge value and standard error and is listed in \texttt{e(unidentified)}; \opt{postmode} gives finite values.
   \item \textbf{Effects with a heavy cost.} The fixed effects are evaluated densely for every pair at every event, and a model with a large number of actors and fixed effects is slow; the effects that depend on the sparse history (inertia, recency, triadic effects, covariate networks) cost time in proportion to the number of pairs that have been in contact. Chapter~\ref{ch:technical} gives measured times.
   \item \textbf{Ties in time.} The ordinal likelihood keeps tied events in the order of the rows, so the estimates depend on this order if there are many ties. The waiting-time likelihood refuses ties.
-  \item \textbf{Platforms.} The plugin is built for macOS, Linux and Windows; the test suite of this version has been run on macOS only (Section~\ref{sec:install}). Windows has not been tested. % TODO(owner): update when Linux and Windows are tested
+  \item \textbf{Platforms.} The plugin is built for macOS, Linux and Windows; the tests of the fitting command were run on macOS (Section~\ref{sec:install}); on Linux and Windows the plugin has not been run on every option of Chapter~\ref{ch:remstats}.
   \item \textbf{Results of other versions.} Results of fits made with other versions may differ; report the version printed by \texttt{nwrem version}.
 \end{itemize}
 

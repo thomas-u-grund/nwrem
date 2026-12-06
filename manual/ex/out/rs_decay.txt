@@ -1,0 +1,12 @@
+. nwrem core12, inertia reciprocity memory(decay) memvalue(0.5) condition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -262.7538
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   3.101031   .3315728     9.35   0.000
+ reciprocity |   3.402074   .2955381    11.51   0.000
+-----------------------------------------------------

@@ -83,3 +83,32 @@ The fixed effects of the receivers, with a degree effect of the sender:
 The participation shifts describe how the next event follows the previous one. The pair that repeats the previous event is the reference category:
 \showlog{ef_ps}
 The reply $B\to A$ (\opt{psabba}) has a coefficient not different from zero, and all the other shifts are negative: relative to a repetition of the previous event, every other kind of event is less likely. The coefficient of \opt{psabxa} (someone else writes to the previous sender) is not identified because it does not occur in these data.
+
+\section{Statistics of the remstats family}\label{sec:ex-remstats}
+
+The twelve most active employees of the e-mail data; \opt{condition(1)} lets the first event build the history, as the statistics of \remstats{} start at the second event. The statistics of the history:
+\showlog{rs_effects}
+Only events within the last time unit count with a window memory; the coefficients grow because the weighted counts are smaller:
+\showlog{rs_memory}
+Exponential decay with a half-life of 0.5 time units:
+\showlog{rs_decay}
+Scaling can differ by statistic:
+\showlog{rs_scaling2}
+An interaction of two effects; the main effects must be in the model:
+\showlog{rs_inter}
+The waiting-time likelihood with a baseline, which is identified there:
+\showlog{rs_interval}
+Typed events. The type here is whether an e-mail was sent in the first or second half of its time unit; the table of the type shows its distribution. The dummy \texttt{fetype\_t2} is the rate of the second type relative to the first:
+\showlog{rs_types}
+With \opt{considertype(separate)} the history of each type has its own coefficient:
+\showlog{rs_types2}
+With \opt{considertype(inertia=interact)} the coefficient depends on the type of the past events and of the candidate event:
+\showlog{rs_types3}
+Case-control sampling of the risk set with 20 sampled pairs:
+\showlog{rs_sampnum}
+The two stages of the actor-oriented model:
+\showlog{rs_actor}
+Undirected events:
+\showlog{rs_undir}
+Bayesian estimation by sampling importance resampling around the posterior mode:
+\showlog{rs_bayes}

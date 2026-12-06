@@ -1,0 +1,12 @@
+. nwrem core12, inertia reciprocity sampnum(20) seed(1) condition(1)
+------------------------------------------------------------
+Relational event model (ordinal partial likelihood, MLE)
+Network: core12                        Actors: 12
+Events: 67                             Log likelihood: -281.9542
+------------------------------------------------------------
+-----------------------------------------------------
+      core12 | Coefficient  Std. err.      z    P>|z|
+-------------+---------------------------------------
+     inertia |   .6722535   .0947719     7.09   0.000
+ reciprocity |   .3449684   .1011303     3.41   0.001
+-----------------------------------------------------
