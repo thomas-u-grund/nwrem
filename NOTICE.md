@@ -1,6 +1,6 @@
 # NOTICE
 
-<!--version-->**Version 1.7.3** (released 1 December 2026)<!--/version-->
+<!--version-->**Version 1.8.0** (released 6 December 2026)<!--/version-->
 
 nwrem is Copyright (C) 2026 Thomas U. Grund and is distributed under the GNU General Public License, version 3 (file `LICENSE`).
 

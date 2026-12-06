@@ -3,7 +3,12 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-06
+
+**Summary.** nwrem now covers the statistics, estimators and diagnostics of the R packages remstats and remstimate: the tie statistics of remstats (inertia, reciprocity, degrees, two-paths, recency, baseline) with memory and scaling, time-varying and tie covariates, user statistics, interactions, event weights, case-control sampling, typed events (consider_type, FEtype), undirected events, the actor-oriented model, Bayesian estimation, Schoenfeld residuals and simulation of event sequences. Every new feature is checked against maximum likelihood on the statistics of remstats 4.1.0. The compiled plugin has a new protocol (3): install the Mata library and the plugin of this version together.
+
+### Results that change
+None. Every call that worked in 1.7.3 gives the same `e(b)`, `e(V)` and `e(ll)` (compared bit by bit on eleven models: fast and dense evaluator, waiting-time likelihood, fixed effects, p* effects, conditioning).
 
 ### Added
 - **Extended effects of the remstats family:** `inertia`, `reciprocity`, `indegsender`, `indegreceiver`, `outdegsender`, `outdegreceiver`, `totaldegsender`, `totaldegreceiver`, `otp`, `itp`, `osp`, `isp` (with `unique`), `recencycontinue`, `recencysendsender`, `recencysendreceiver`, `recencyreceivesender`, `recencyreceivereceiver` and `baseline` (waiting-time likelihood), with `memory(full|window|decay|interval)`, `memvalue()`, `memtime(order|actual)` and `scaling(none|prop|std)` (also per effect). The estimates agree with maximum likelihood on the statistics of remstats 4.1.0 (ordinal and waiting-time likelihood). Plugin protocol 3 (the Mata library and the plugin are rebuilt; install both).
