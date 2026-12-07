@@ -13,6 +13,7 @@ project uses [Semantic Versioning](https://semver.org/).
 - A sampled fit stores `e(sampnum)`, `e(sampseed)` and `e(sampling)` ("case-control") and prints a note under the header: log likelihood and information criteria refer to the sampled sets.
 
 ### Fixed
+- `estat ic` after a fit with `sampnum()` prints a note that the log likelihood, AIC and BIC refer to the sampled risk sets (comparable only between fits with the same `sampnum()` and `seed()`).
 - `sampnum()` with `actor()` is refused (r(198)). The sample was drawn from dyads that the actor-oriented stage does not use, so the sampled sets were wrong.
 
 ### Added

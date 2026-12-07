@@ -136,4 +136,46 @@ foreach nc in 5 20 {
 	assert abs(m1 - 0.0731477490) < 0.01 & abs(m2 - 0.1319370726) < 0.01
 }
 di "PASS against dream, remify and remstats"
+
+* 8. estat ic and lrtest after sampled fits: same sampnum and seed = same sampled sets, so nested fits are comparable
+nwrem rs1, inertia condition(1) sampnum(10) seed(3)
+local llA = e(ll)
+estimates store sA
+nwrem rs1, inertia reciprocity condition(1) sampnum(10) seed(3)
+assert e(ll) >= `llA' - 1e-9
+estimates store sB
+log using "estic_note.log", text replace nomsg
+estat ic
+log close
+lrtest sA sB
+assert r(chi2) >= 0
+tempname fh
+file open `fh' using "estic_note.log", read text
+local found 0
+file read `fh' line
+while r(eof) == 0 {
+	if strpos(`"`line'"', "refer to the sampled risk sets") > 0 local found 1
+	file read `fh' line
+}
+file close `fh'
+erase "estic_note.log"
+assert `found' == 1
+nwrem rs1, inertia reciprocity condition(1)
+log using "estic_note.log", text replace nomsg
+estat ic
+log close
+file open `fh' using "estic_note.log", read text
+local found 0
+file read `fh' line
+while r(eof) == 0 {
+	if strpos(`"`line'"', "refer to the sampled risk sets") > 0 local found 1
+	file read `fh' line
+}
+file close `fh'
+erase "estic_note.log"
+assert `found' == 0
+* the interval likelihood stays refused, as does actor()
+capture nwrem rs1, inertia interval sampnum(5)
+assert _rc == 198
+di "PASS estat ic note"
 di "ALL OK test_nwrem_sampled"

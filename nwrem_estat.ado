@@ -36,6 +36,9 @@ program nwrem_estat, rclass
 	else {
 		// the standard subcommands of estat (vce, summarize, ic) are done by Stata itself
 		estat_default `0'
+		if "`subcmd'" == "ic" & "`e(sampling)'" != "" {
+			di as text "{p 0 6 2}Note: the log likelihood, AIC and BIC refer to the sampled risk sets (sampnum(" as result e(sampnum) as text ", seed " as result e(sampseed) as text ") and are not comparable with those of fits on the full risk set or with other samples. Compare models fitted with the same {bf:sampnum()} and {bf:seed()}.{p_end}"
+		}
 	}
 	return add
 end
