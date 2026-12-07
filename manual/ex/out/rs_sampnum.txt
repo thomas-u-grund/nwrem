@@ -2,11 +2,13 @@
 ------------------------------------------------------------
 Relational event model (ordinal partial likelihood, MLE)
 Network: core12                        Actors: 12
-Events: 67                             Log likelihood: -281.9542
+Events: 67                             Log likelihood: -167.7594
+Case-control sampling: 20 non-events per event, seed 1(log likelihood and ic are f
+> or the sampled sets)
 ------------------------------------------------------------
 -----------------------------------------------------
       core12 | Coefficient  Std. err.      z    P>|z|
 -------------+---------------------------------------
-     inertia |   .6722535   .0947719     7.09   0.000
- reciprocity |   .3449684   .1011303     3.41   0.001
+     inertia |   .5818043   .0921579     6.31   0.000
+ reciprocity |   .2924271   .0995107     2.94   0.003
 -----------------------------------------------------
