@@ -703,6 +703,18 @@ Thomas U. Grund, RWTH Aachen University{break}
 {browse "https://github.com/thomas-u-grund/nwrem"}
 
 
+{* try-it-first: begin}{...}
+{title:Try it first}
+
+{pstd}
+A short exercise in the browser introduces the idea before the command
+(about five minutes, no Stata needed). The last step of the exercise runs the same network in Stata:{p_end}
+{p 8 10 2}{browse "https://nwcommands.org/play/rem-next-event/":Who writes next?}:
+After a run of messages, which message comes next?
+Then read {browse "https://nwcommands.org/nwrem/tutorial-1-first-rem/":nwrem Tutorial 1: A first relational event model}.{p_end}
+
+{* try-it-first: end}{...}
+
 {title:Also see}
 
 {p 4 14 2}Help: {help nwrem_estat}, {help nwset}, {help nwattime}, {help nwergm}, {help nwsaom}{p_end}

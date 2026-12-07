@@ -40,4 +40,9 @@ _fx_has `"`lg'"' "is the sum of nodsnd"
 assert r(has) == 0
 di "PASS ntdegsnd note"
 
+* a caller under version 15: nwrem ran its estimation, then stopped with r(509) at colsof(e(b))
+version 15: nwrem calls, nodsnd seed(1)
+assert colsof(e(b)) == 1
+di "PASS version 15 caller"
+
 di "ALL PASS"

@@ -967,10 +967,14 @@ program nwrem, eclass
 
 	// effects without a usable standard error: exactly collinear with other effects in the model (for example the
 	// total-degree share ntdegsnd = (nodsnd + nidsnd)/2), or not identified by the data
+	// copies of e(b) and e(V): a caller under version 15 or older refuses colsof(e(b)) and el(e(V),...) (r(509))
 	local __nwrem_bad ""
-	local __nwrem_k = colsof(e(b))
+	tempname __nwrem_eb __nwrem_eV
+	matrix `__nwrem_eb' = e(b)
+	matrix `__nwrem_eV' = e(V)
+	local __nwrem_k = colsof(`__nwrem_eb')
 	forvalues __nwrem_j = 1/`__nwrem_k' {
-		local __nwrem_v = el(e(V), `__nwrem_j', `__nwrem_j')
+		local __nwrem_v = el(`__nwrem_eV', `__nwrem_j', `__nwrem_j')
 		if missing(`__nwrem_v') | `__nwrem_v' <= 0 {
 			local __nwrem_bad "`__nwrem_bad' `: word `__nwrem_j' of `__nwrem_collabs''"
 		}

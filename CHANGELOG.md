@@ -3,6 +3,12 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `nwrem` stopped with "matrix operators that return matrices not allowed in this context" (r(509)) after the estimation when the calling do-file had set `version 15` or older. It now runs under any version.
+
 ## [1.8.0] - 2026-12-06
 
 **Summary.** nwrem now covers the statistics, estimators and diagnostics of the R packages remstats and remstimate: the tie statistics of remstats (inertia, reciprocity, degrees, two-paths, recency, baseline) with memory and scaling, time-varying and tie covariates, user statistics, interactions, event weights, case-control sampling, typed events (consider_type, FEtype), undirected events, the actor-oriented model, Bayesian estimation, Schoenfeld residuals and simulation of event sequences. Every new feature is checked against maximum likelihood on the statistics of remstats 4.1.0. The compiled plugin has a new protocol (3): install the Mata library and the plugin of this version together. The examples of the help file and the manual use `nwset ..., dropvars`, so the package now requires nwcommands (core) 3.39.0 or later (no code path of the package itself needs a newer core than 3.36.0).
