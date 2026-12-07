@@ -122,7 +122,7 @@ real scalar RemNativeAvailable()
 	return(fileexists(p))
 }
 
-real scalar REM_PROTOCOL_NEEDED() return(3)
+real scalar REM_PROTOCOL_NEEDED() return(4)
 
 /*
 	The events sorted by time. Events with the SAME time keep the order in which the network lists them (the row number is the

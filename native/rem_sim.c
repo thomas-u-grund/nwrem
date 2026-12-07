@@ -80,7 +80,7 @@
 typedef int64_t nwint;
 
 #ifndef REM_PROTOCOL
-#define REM_PROTOCOL 3   /* raise together with REM_PROTOCOL_NEEDED() in unw_rem.do; the tests build a plugin with another number */
+#define REM_PROTOCOL 4   /* raise together with REM_PROTOCOL_NEEDED() in unw_rem.do; the tests build a plugin with another number */
 #endif
 #define HDR 160
 #define NEFF 27
@@ -745,8 +745,9 @@ static int cmp_desc(const void *x, const void *y) {
 }
 
 /* case-control sampling of the risk set at the event i: the observed dyad (s, kobs) gets weight 1 and sampnum of the other dyads of the risk set
-   are drawn without replacement, each with weight (R - 1) / sampnum (R = size of the risk set), so that the sampled sum of the exponentiated
-   linear predictors is an unbiased estimate of the full one. The draw depends on seed() and the event number only. swt[j * nK + kk] = 0 for a dyad that is out. */
+   are drawn without replacement, each with weight 1: the likelihood is the conditional (partial) likelihood of the observed dyad within the
+   sampled set (nested case-control sampling with uniform controls, as in R's dream; Vu et al. 2015; Lerner and Lomi 2020). Weighting the
+   controls by (R - 1) / sampnum is not done: that estimator is biased at small sampnum. The draw depends on seed() and the event number only. swt[j * nK + kk] = 0 for a dyad that is out. */
 static void draw_sample(const Spec *sp, const State *st, const char *actS, nwint i, nwint s, nwint kobs, double *swt, int32_t *scand) {
 	nwint n = sp->n, nK = n * (sp->ntype > 0 ? (nwint)sp->ntype : 1), j, k, kk, c;
 	size_t nc = 0, q2;
@@ -765,7 +766,7 @@ static void draw_sample(const Spec *sp, const State *st, const char *actS, nwint
 	}
 	if ((size_t)sp->sampnum >= nc) { for (q2 = 0; q2 < nc; q2++) swt[scand[q2]] = 1.0; }
 	else {
-		double wsamp = (double)nc / (double)sp->sampnum;
+		double wsamp = 1.0;
 		for (q2 = 0; q2 < (size_t)sp->sampnum; q2++) {
 			uint64_t u;
 			size_t pick;

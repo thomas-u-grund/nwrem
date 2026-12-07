@@ -75,9 +75,10 @@ di "PASS Monte Carlo agreement with the full risk set"
 nwrem sev, inertia outdegsender indegreceiver osp isp condition(1) sampnum(15) seed(11)
 matrix bq = e(b)
 local llq = e(ll)
-* reference values of the full computation (every statistic of every dyad, as before the optimisation)
-assert reldif(`llq', -7667.41695086) < 1e-9
+* reference values (unweighted sampled set; the statistics of the unsampled dyads are not computed; the same numbers as the full computation of every statistic)
+assert reldif(`llq', -3322.13879374) < 1e-9
 local ref ".0480983465618 -.012517091536 -.0120846401451 .00513627694809 .00527923716971"
+local ref ".0449258491772 -.0116836278418 -.0113360750817 .00474893087672 .00505120465942"
 forvalues j = 1/5 {
 	assert reldif(el(bq, 1, `j'), `: word `j' of `ref'') < 1e-8
 }
@@ -103,4 +104,36 @@ assert _rc == 198
 capture nwrem sev, inertia sampnum(-1)
 assert _rc == 198
 di "PASS refusals"
+* 7. the R packages (cscripts/ref/sampled_gen.R; dream 2.1.5, remify 4.1.0, remstats 4.1.0, survival). 800 events of 15 actors; the first event only
+*    builds the history (condition(1)), as in remstats, whose statistics start at the second event
+import delimited using "cscripts/ref/sampled_events.csv", clear
+nwset sender receiver, eventtime(time) directed name(rs1)
+nwrem rs1, inertia reciprocity condition(1)
+* full risk set: conditional logit on the remstats statistics = dream with all controls
+assert reldif(el(e(b), 1, 1), 0.0731477490) < 1e-5 & reldif(el(e(b), 1, 2), 0.1319370726) < 1e-5
+assert reldif(e(ll), -4205.39356862) < 1e-8
+* sampled risk sets: dream (60 seeds) and nwrem (60 seeds) both estimate the conditional likelihood of the sampled set (controls unweighted); the
+* means of the two samplers agree within their Monte Carlo errors (the samplers draw different random sets)
+*   dream nc = 5: mean .07972414 .13733437, sd .01118596 .01139694;  nc = 20: mean .07477761 .13327271, sd .00525113 .00557255
+foreach nc in 5 20 {
+	local dm1 = cond(`nc' == 5, .07972414, .07477761)
+	local dm2 = cond(`nc' == 5, .13733437, .13327271)
+	local ds1 = cond(`nc' == 5, .01118596, .00525113)
+	local ds2 = cond(`nc' == 5, .01139694, .00557255)
+	matrix B = J(60, 2, .)
+	forvalues r = 1/60 {
+		quietly nwrem rs1, inertia reciprocity condition(1) sampnum(`nc') seed(`r')
+		matrix B[`r', 1] = el(e(b), 1, 1)
+		matrix B[`r', 2] = el(e(b), 1, 2)
+	}
+	mata: B = st_matrix("B"); st_numscalar("m1", mean(B[,1])); st_numscalar("m2", mean(B[,2])); st_numscalar("s1", sqrt(variance(B[,1]))); st_numscalar("s2", sqrt(variance(B[,2])))
+	di "nc `nc': nwrem mean " m1 " " m2 " sd " s1 " " s2 "   dream mean `dm1' `dm2' sd `ds1' `ds2'"
+	assert abs(m1 - `dm1') < 4 * sqrt(`ds1'^2 + s1^2) / sqrt(60)
+	assert abs(m2 - `dm2') < 4 * sqrt(`ds2'^2 + s2^2) / sqrt(60)
+	* the spread of the estimates over the samples agrees with dream's
+	assert s1 / `ds1' > 0.7 & s1 / `ds1' < 1.4 & s2 / `ds2' > 0.7 & s2 / `ds2' < 1.4
+	* and both are close to the full risk set (small finite-sample bias of the sampled conditional likelihood)
+	assert abs(m1 - 0.0731477490) < 0.01 & abs(m2 - 0.1319370726) < 0.01
+}
+di "PASS against dream, remify and remstats"
 di "ALL OK test_nwrem_sampled"

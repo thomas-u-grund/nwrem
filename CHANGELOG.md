@@ -5,15 +5,18 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Results that change
+- **`sampnum()` no longer weights the sampled controls.** Versions up to 1.8.0 gave each sampled control the weight (R-1)/`sampnum`; the likelihood of an event is now the conditional probability of the observed dyad within the sampled set, as in `create_res(case_control = TRUE)` and `estimate_rem()` of the R package dream (Vu et al. 2015; Lerner and Lomi 2020). The weighted version was biased at small `sampnum` (on 800 events, 15 actors, `sampnum(5)`: inertia .106 and reciprocity .193 on average against .073 and .132 of the full risk set; unweighted: .079 and .139). Fits without `sampnum()` do not change. Plugin protocol 4 (install the Mata library and the plugin of this version together).
+
 ### Changed
 - **Case-control sampling (`sampnum()`) computes the statistics of the sampled dyads only.** The sample of the risk set is drawn before the statistics of the extended effects are evaluated, and the statistics of the dyads that are not in the sample are skipped (not with `scaling(std)`, which needs all dyads, nor with interactions or in simulation). Estimates, standard errors and log likelihoods are unchanged to the last digit (same seed, same fit); a fit with the two-path effects (`otp`, `itp`, `osp`, `isp`) on 80 actors and 3,000 events takes 1.2 seconds instead of 24 seconds (26.7 seconds without sampling). Native plugin change only (protocol unchanged; the plugins are rebuilt by CI).
-- A sampled fit stores `e(sampnum)`, `e(sampseed)` and `e(sampling)` ("case-control") and prints a note under the header: log likelihood and information criteria refer to the weighted sample.
+- A sampled fit stores `e(sampnum)`, `e(sampseed)` and `e(sampling)` ("case-control") and prints a note under the header: log likelihood and information criteria refer to the sampled sets.
 
 ### Fixed
-- `sampnum()` with `actor()` is refused (r(198)). The sample was drawn from dyads that the actor-oriented stage does not use, so the weights were wrong.
+- `sampnum()` with `actor()` is refused (r(198)). The sample was drawn from dyads that the actor-oriented stage does not use, so the sampled sets were wrong.
 
 ### Added
-- Test `cscripts/test_nwrem_sampled.do` (sample as large as the risk set equals the full fit, same seed same fit, Monte Carlo agreement of 40 sampled fits with the full risk set, reference values of the full computation for the two-path effects, refusals).
+- Test `cscripts/test_nwrem_sampled.do` with the generator `cscripts/ref/sampled_gen.R` (full risk set against remstats 4.1.0 and dream 2.1.5, sampled fits against dream over 60 seeds; sample as large as the risk set equals the full fit, same seed same fit, Monte Carlo agreement of 40 sampled fits with the full risk set, reference values of the full computation for the two-path effects, refusals).
 
 ## [1.8.0] - 2026-12-06
 

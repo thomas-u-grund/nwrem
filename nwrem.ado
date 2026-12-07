@@ -998,7 +998,7 @@ program _nwrem_display
 	di as text "`e(title)'"
 	di as text "Network: " as result "`e(depvar)'" _col(40) as text "Actors: " as result e(nodes)
 	di as text "Events: " as result e(N) _col(40) as text "Log likelihood: " as result %9.4f e(ll)
-	if "`e(sampling)'" != "" di as text "Case-control sampling: " as result e(sampnum) as text " non-events per event, seed " as result e(sampseed) _col(40) as text "(weighted sample: log likelihood and ic are for the sample)"
+	if "`e(sampling)'" != "" di as text "Case-control sampling: " as result e(sampnum) as text " non-events per event, seed " as result e(sampseed) _col(40) as text "(log likelihood and ic are for the sampled sets)"
 	di as text "{hline 60}"
 	_nwrem_tabopts __t, `options'
 	ereturn display, `__t'
