@@ -30,7 +30,7 @@
 {pstd}
 These {cmd:estat} subcommands check how well a fitted relational event model reproduces the data. Each one evaluates the
 fitted linear predictor of {it:every} dyad of the risk set at {it:every} event, in the compiled plugin of the package,
-at the coefficients stored in {cmd:e(b)}. R's {it:relevent} has no such diagnostics: they are extensions of {cmd:nwrem}. The standard subcommands of {cmd:estat} ({cmd:estat vce}, {cmd:estat summarize}, {cmd:estat ic}) work after {cmd:nwrem} as after any estimation command.
+at the coefficients stored in {cmd:e(b)}. R's {it:relevent} has no such diagnostics: they are extensions of {cmd:nwrem}. The standard subcommands of {cmd:estat} ({cmd:estat vce}, {cmd:estat summarize}, {cmd:estat ic}) work after {cmd:nwrem} as after any estimation command. After a fit with {opt sampnum()}, {cmd:estat ic} adds a note: the log likelihood, AIC and BIC refer to the sampled risk sets and are comparable only between fits with the same {opt sampnum()} and {opt seed()} (the draw does not depend on the effects, so such fits use the same sampled sets; {cmd:lrtest} of two such nested fits is a likelihood-ratio statistic of the sampled sets, not of the full likelihood).
 
 {pstd}
 The model is set up again exactly as for the fit: {cmd:estat} runs the data preparation of the command line stored in

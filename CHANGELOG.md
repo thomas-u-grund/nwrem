@@ -3,10 +3,23 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-08
+
+**Summary.** Case-control sampling (`sampnum()`) now follows the R package dream: the sampled controls are unweighted and the likelihood of an event is the conditional probability of the observed dyad within the sampled set. Sampled fits are much faster, because the statistics are computed for the sampled dyads only. The compiled plugin has a new protocol (4): install the Mata library and the plugin of this version together. Fits without `sampnum()` do not change.
+
+### Results that change
+- **`sampnum()` no longer weights the sampled controls.** Versions up to 1.8.0 gave each sampled control the weight (R-1)/`sampnum`; the likelihood of an event is now the conditional probability of the observed dyad within the sampled set, as in `create_res(case_control = TRUE)` and `estimate_rem()` of the R package dream (Vu et al. 2015; Lerner and Lomi 2020). The weighted version was biased at small `sampnum` (on 800 events, 15 actors, `sampnum(5)`: inertia .106 and reciprocity .193 on average against .073 and .132 of the full risk set; unweighted: .079 and .139). Fits without `sampnum()` do not change. Plugin protocol 4 (install the Mata library and the plugin of this version together).
+
+### Added
+- Test `cscripts/test_nwrem_sampled.do` with the generator `cscripts/ref/sampled_gen.R` (full risk set against remstats 4.1.0 and dream 2.1.5, sampled fits against dream over 60 seeds; sample as large as the risk set equals the full fit, same seed same fit, Monte Carlo agreement of 40 sampled fits with the full risk set, reference values of the full computation for the two-path effects, refusals).
+
+### Changed
+- **Case-control sampling (`sampnum()`) computes the statistics of the sampled dyads only.** The sample of the risk set is drawn before the statistics of the extended effects are evaluated, and the statistics of the dyads that are not in the sample are skipped (not with `scaling(std)`, which needs all dyads, nor with interactions or in simulation). A fit with the two-path effects (`otp`, `itp`, `osp`, `isp`) on 80 actors and 3,000 events takes 1.2 seconds instead of 24 seconds (26.7 seconds without sampling). Native plugin change.
+- A sampled fit stores `e(sampnum)`, `e(sampseed)` and `e(sampling)` ("case-control") and prints a note under the header: log likelihood and information criteria refer to the sampled sets.
 
 ### Fixed
-
+- `estat ic` after a fit with `sampnum()` prints a note that the log likelihood, AIC and BIC refer to the sampled risk sets (comparable only between fits with the same `sampnum()` and `seed()`).
+- `sampnum()` with `actor()` is refused (r(198)). The sample was drawn from dyads that the actor-oriented stage does not use, so the sampled sets were wrong.
 - `nwrem` stopped with "matrix operators that return matrices not allowed in this context" (r(509)) after the estimation when the calling do-file had set `version 15` or older. It now runs under any version.
 
 ## [1.8.0] - 2026-12-06
