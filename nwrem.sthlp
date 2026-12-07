@@ -189,7 +189,7 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt actor(stage)}}actor-oriented model (remstats {bf:model = "actor"}): {bf:sender} fits the choice of the sender among all actors (or, with {opt interval}, the sender rates) with sender effects ({opt outdegsender}, {opt indegsender}, {opt totaldegsender}, {opt recencysendsender}, {opt recencyreceivesender}, {opt tvsend}, {opt nodsnd}, {opt nidsnd}, ...); {bf:receiver} fits the choice of the receiver given the observed sender with dyad and receiver effects. The two stages are separate fits; the log likelihood of the model is the sum of the two{p_end}
 {synopt:{opt undirected}}undirected events: the risk set holds the pairs of actors; the history is symmetric and the effects are {bf:inertia}, {opt degreemin}, {opt degreemax}, {opt degreediff} (absolute difference), {opt totaldegreedyad}, {opt sp} (shared partners, with {opt unique}), {opt recencycontinue}, {opt baseline} and the covariate effects of the extended family; the effects of the directed events are not allowed{p_end}
 {synopt:{opt evweight}}weights the history by the value of the events (the third variable of {cmd:nwset ... , eventtime()}); remify's weight column{p_end}
-{synopt:{opt sampnum(#)}}case-control sampling of the risk set: each event is compared with the observed dyad and # randomly chosen other dyads, weighted by the risk set size; {opt seed()} fixes the draw. Ordinal likelihood only{p_end}
+{synopt:{opt sampnum(#)}}case-control sampling of the risk set: at each event (after {opt condition()}) the likelihood contains the observed dyad, with weight 1, and # dyads drawn at random, without replacement, from the other dyads of the risk set, each with weight (R-1)/#, where R is the size of the risk set at that event (the weighted sampled likelihood of case-control relational event models, as in the R package dream and remstats). With # at least R-1 all dyads are used and the fit equals the fit without sampling. {opt seed()} fixes the draw (same seed, same fit). The statistics of the dyads that are not drawn are not computed, so large risk sets fit much faster, most of all with the two-path effects {opt otp}, {opt itp}, {opt osp}, {opt isp}; with {opt scaling(std)} all statistics are computed. Ordinal likelihood only; not with {opt actor()}. The log likelihood and the information criteria of a sampled fit refer to the weighted sample and are not comparable with those of a fit without sampling{p_end}
 {synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
 {synopt:{opt memvalue(# [#])}}the window length, the half-life, or the lower and upper limit{p_end}
 {synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the default with {opt interval}){p_end}
@@ -634,6 +634,8 @@ regardless of how often (contrast with {cmd:frpsndsnd} above, which is about fre
 {synopt:{bf:e(deviance)}}{bf:-2*e(ll)}{p_end}
 {synopt:{bf:e(aic)}, {bf:e(aicc)}, {bf:e(bic)}}information criteria{p_end}
 {synopt:{bf:e(N_cond)}}number of events that only build the history ({opt condition()}){p_end}
+{synopt:{bf:e(sampnum)}}number of sampled non-events per event ({opt sampnum()}); only after a sampled fit{p_end}
+{synopt:{bf:e(sampseed)}}the seed of the sample draw; only after a sampled fit{p_end}
 {synopt:{bf:e(starttime)}, {bf:e(endtime)}}observation window with {opt interval}{p_end}
 {synopt:{bf:e(priormean)}, {bf:e(priorscale)}, {bf:e(priordf)}}the prior with {opt postmode}{p_end}
 
@@ -643,6 +645,7 @@ regardless of how often (contrast with {cmd:frpsndsnd} above, which is about fre
 {synopt:{bf:e(title)}}"Relational event model (" likelihood and estimator ")"{p_end}
 {synopt:{bf:e(covmatch)}}{bf:position} or {bf:label} (only with {opt covevent()} or {opt riskset()}){p_end}
 {synopt:{bf:e(lik)}}{bf:ordinal} or {bf:interval}{p_end}
+{synopt:{bf:e(sampling)}}{bf:case-control} (only after a fit with {opt sampnum()}){p_end}
 {synopt:{bf:e(depvar)}}name of the event network fit{p_end}
 {synopt:{bf:e(cmdline)}}the command as typed (used by {help nwrem_estat:estat} to set the model up again){p_end}
 {synopt:{bf:e(estat_cmd)}}{bf:nwrem_estat}{p_end}

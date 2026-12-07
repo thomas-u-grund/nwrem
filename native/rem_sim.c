@@ -299,12 +299,15 @@ static void ext_fill_tv(Ext *x, int kq, const double *xv, int scal, const State 
 	if (scal == 2) ext_std(x, st, actS);
 }
 
+static const unsigned char *CAND = NULL;   /* sampled risk set: statistics are computed for the marked dyads only (n x n, untyped events) */
+
 /* the statistic q for every dyad (j,k) at time tcur into x->X (the diagonal 0) */
 static void ext_fill(Ext *x, int q, int scal, int uniq, double tcur, const State *st, const char *actS) {
 	nwint n = x->n, j, k, h;
 	double *X = x->X, w = x->wsum, fb = 1.0 / (double)(n - 1);
 	for (j = 0; j < n; j++) for (k = 0; k < n; k++) {
 		double v = 0.0;
+		if (CAND && !CAND[j * n + k]) { X[j * n + k] = 0.0; continue; }
 		if (j != k && x->undir && q >= 2 && q <= 5) {
 			double dj = x->outd[j], dk = x->outd[k];
 			v = q == 2 ? (dj < dk ? dj : dk) : (q == 3 ? (dj > dk ? dj : dk) : (q == 4 ? fabs(dj - dk) : dj + dk));
@@ -741,6 +744,42 @@ static int cmp_desc(const void *x, const void *y) {
 	return (a < b) - (a > b);
 }
 
+/* case-control sampling of the risk set at the event i: the observed dyad (s, kobs) gets weight 1 and sampnum of the other dyads of the risk set
+   are drawn without replacement, each with weight (R - 1) / sampnum (R = size of the risk set), so that the sampled sum of the exponentiated
+   linear predictors is an unbiased estimate of the full one. The draw depends on seed() and the event number only. swt[j * nK + kk] = 0 for a dyad that is out. */
+static void draw_sample(const Spec *sp, const State *st, const char *actS, nwint i, nwint s, nwint kobs, double *swt, int32_t *scand) {
+	nwint n = sp->n, nK = n * (sp->ntype > 0 ? (nwint)sp->ntype : 1), j, k, kk, c;
+	size_t nc = 0, q2;
+	uint64_t z = (uint64_t)(sp->sampseed * 1000003.0) + (uint64_t)i * 0x9E3779B97F4A7C15ULL;
+	for (c = 0; c < n * nK; c++) swt[c] = 0.0;
+	for (j = 0; j < n; j++) {
+		if (!actS[j]) continue;
+		for (kk = 0; kk < nK; kk++) {
+			int32_t ps2;
+			k = kk % n;
+			if (j == k || !actS[k] || (j == s && kk == kobs) || (sp->undir && k < j)) continue;
+			ps2 = st->pidx ? st->pidx[j * n + k] : -1;
+			if (ps2 >= 0 && st->row[j].excl[ps2]) continue;
+			scand[nc++] = (int32_t)(j * nK + kk);
+		}
+	}
+	if ((size_t)sp->sampnum >= nc) { for (q2 = 0; q2 < nc; q2++) swt[scand[q2]] = 1.0; }
+	else {
+		double wsamp = (double)nc / (double)sp->sampnum;
+		for (q2 = 0; q2 < (size_t)sp->sampnum; q2++) {
+			uint64_t u;
+			size_t pick;
+			int32_t tmpv;
+			z += 0x9E3779B97F4A7C15ULL; u = z;
+			u = (u ^ (u >> 30)) * 0xBF58476D1CE4E5B9ULL; u = (u ^ (u >> 27)) * 0x94D049BB133111EBULL; u ^= u >> 31;
+			pick = q2 + (size_t)(u % (uint64_t)(nc - q2));
+			tmpv = scand[q2]; scand[q2] = scand[pick]; scand[pick] = tmpv;
+			swt[scand[q2]] = wsamp;
+		}
+	}
+	swt[s * nK + kobs] = 1.0;
+}
+
 static int run(const Spec *sp, const double *theta, int todo, int dense, int wantexx, double *ll, double *g, double *H, double *Exx) {
 	nwint n = sp->n, m = sp->m, i, j, k, c, kk, pkk = 0, kobs = 0;
 	int Cn = sp->ntype > 0 ? sp->ntype : 1, ct = 0, nE = 1 + (sp->ntype > 0 ? Cn : 0), te;
@@ -750,6 +789,8 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	int P = sp->P, p, q, rc = 0, nFE = 0, needE2 = (todo >= 2 || wantexx), interval = (sp->mode == 1);
 	char *hA, *hB, *hS, *hD;
 	double *Dv = NULL, *dsum = NULL, *swt = NULL;
+	unsigned char *cmask = NULL;      /* sampled dyads (untyped events, no standardisation): the statistics of the other dyads are not computed */
+	int presamp = 0;
 	int32_t *scand = NULL;
 	int nD = 0, *dpar = NULL, dpos;
 	int *fesnd, *ferec, *feint;       /* parameter index of the fixed effect of an actor, -1 = none */
@@ -801,6 +842,12 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 	if (sp->sampnum > 0 && !DG_out) {
 		swt = (double *)calloc(unn * (size_t)nK, sizeof(double)); scand = (int32_t *)calloc(unn * (size_t)nK, sizeof(int32_t));
 		if (!swt || !scand) { rc = 909; goto fin; }
+		if (nD > 0 && sp->ntype == 0 && !SIM_on) {
+			int anystd = 0, pp2;
+			for (pp2 = 0; pp2 < sp->P; pp2++) { int qq2 = sp->par[pp2].eff - XE0; if (sp->par[pp2].eff >= XE0 && qq2 < NXMAX && sp->xscal[qq2] == 2) anystd = 1; }
+			if (sp->nint > 0) anystd = 1;
+			if (!anystd) { cmask = (unsigned char *)malloc(unn * unn + 1); if (!cmask) { rc = 909; goto fin; } }
+		}
 	}
 	if (nD > 0) {
 		Dv = (double *)calloc((size_t)nD * unn * (size_t)nK, sizeof(double));
@@ -897,6 +944,17 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			for (j = 0; j < n; j++) {
 				actS[j] = (char)(!sp->haswin || (idx >= sp->lo[j] && idx <= sp->hi[j]));
 			}
+			presamp = 0;
+			if (swt && isev && counted && !(SIM_on && i >= SIM_n0)) {
+				nwint ct0 = sp->etype ? (nwint)((int)sp->etype[i] - 1) : 0;
+				draw_sample(sp, &st, actS, i, s, ct0 * n + r, swt, scand);
+				presamp = 1;
+			}
+			if (cmask) {
+				if (presamp) for (c = 0; c < n * n; c++) cmask[c] = (unsigned char)(swt[c] != 0.0);
+				else memset(cmask, 1, (size_t)n * (size_t)n);
+				CAND = cmask;
+			}
 			if (nD > 0) {
 				double tcur = isev ? ((SIM_on && interval && i >= SIM_n0 && i > 0) ? sp->abst[i - 1] : sp->abst[i]) : (m > 0 ? sp->abst[m - 1] + sp->dtc : 0.0);
 				for (te = 0; te < nE; te++) ext_advance(&exA[te], sp, i, tcur);
@@ -904,6 +962,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 					int pp = dpar[dpos], qx = sp->par[pp].eff - XE0;
 					typed_stat(exA, sp, qx, sp->par[pp].col, sp->par[pp].ord, i, tcur, &st, actS, Dv + (size_t)dpos * unn * (size_t)nK, tmpD);
 				}
+				CAND = NULL;
 				for (c = 0; c < n * nK; c++) {
 					double sdv = 0.0;
 					for (dpos = 0; dpos < nD; dpos++) sdv += theta[dpar[dpos]] * Dv[(size_t)dpos * unn * (size_t)nK + (size_t)c];
@@ -1135,39 +1194,10 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 			else {
 				/* dense evaluator: all dyads j != k of the risk set, one global shift */
 				double mx = -1e308, Z = 0.0;
-				if (swt && isev && counted) {
-					/* case-control sampling of the risk set: the observed dyad (weight 1) and sampnum of the other dyads, each with weight (R - 1) / sampnum */
-					size_t nc = 0, q2;
-					uint64_t z = (uint64_t)(sp->sampseed * 1000003.0) + (uint64_t)i * 0x9E3779B97F4A7C15ULL;
-					for (c = 0; c < n * nK; c++) swt[c] = 0.0;
-					for (j = 0; j < n; j++) {
-						if (!actS[j]) continue;
-						for (kk = 0; kk < nK; kk++) {
-							int32_t ps2;
-							k = kk % n;
-							if (j == k || !actS[k] || (j == s && kk == kobs) || (sp->undir && k < j)) continue;
-							ps2 = st.pidx ? st.pidx[j * n + k] : -1;
-							if (ps2 >= 0 && st.row[j].excl[ps2]) continue;
-							scand[nc++] = (int32_t)(j * nK + kk);
-						}
-					}
-					if ((size_t)sp->sampnum >= nc) { for (q2 = 0; q2 < nc; q2++) swt[scand[q2]] = 1.0; }
-					else {
-						double wsamp = (double)nc / (double)sp->sampnum;
-						for (q2 = 0; q2 < (size_t)sp->sampnum; q2++) {
-							uint64_t u;
-							size_t pick;
-							int32_t tmpv;
-							z += 0x9E3779B97F4A7C15ULL; u = z;
-							u = (u ^ (u >> 30)) * 0xBF58476D1CE4E5B9ULL; u = (u ^ (u >> 27)) * 0x94D049BB133111EBULL; u ^= u >> 31;
-							pick = q2 + (size_t)(u % (uint64_t)(nc - q2));
-							tmpv = scand[q2]; scand[q2] = scand[pick]; scand[pick] = tmpv;
-							swt[scand[q2]] = wsamp;
-						}
-					}
-					swt[s * nK + kobs] = 1.0;
+				if (swt && !presamp) {
+					if (isev && counted) draw_sample(sp, &st, actS, i, s, kobs, swt, scand);
+					else for (c = 0; c < n * nK; c++) swt[c] = 1.0;
 				}
-				else if (swt) for (c = 0; c < n * nK; c++) swt[c] = 1.0;
 				for (j = 0; j < n; j++) {
 					if (!actS[j]) continue;
 					for (kk = 0; kk < nK; kk++) {
@@ -1321,7 +1351,7 @@ static int run(const Spec *sp, const double *theta, int todo, int dense, int wan
 done:
 	free(ws); free(psbuf); free(actS);
 fin:
-	free(Dv); free(dsum); free(swt); free(scand); free(tmpD);
+	free(Dv); free(dsum); free(swt); free(scand); free(tmpD); free(cmask); CAND = NULL;
 	if (exA) { for (te = 0; te < nE; te++) ext_free(&exA[te]); }
 	free(exA);
 	free(hA); free(hB); free(hS); free(hD); free(dpar); free(bl); free(sl); free(bpos); free(spos); free(fesnd); free(ferec); free(feint); free(A); free(B);

@@ -3,6 +3,18 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Case-control sampling (`sampnum()`) computes the statistics of the sampled dyads only.** The sample of the risk set is drawn before the statistics of the extended effects are evaluated, and the statistics of the dyads that are not in the sample are skipped (not with `scaling(std)`, which needs all dyads, nor with interactions or in simulation). Estimates, standard errors and log likelihoods are unchanged to the last digit (same seed, same fit); a fit with the two-path effects (`otp`, `itp`, `osp`, `isp`) on 80 actors and 3,000 events takes 1.2 seconds instead of 24 seconds (26.7 seconds without sampling). Native plugin change only (protocol unchanged; the plugins are rebuilt by CI).
+- A sampled fit stores `e(sampnum)`, `e(sampseed)` and `e(sampling)` ("case-control") and prints a note under the header: log likelihood and information criteria refer to the weighted sample.
+
+### Fixed
+- `sampnum()` with `actor()` is refused (r(198)). The sample was drawn from dyads that the actor-oriented stage does not use, so the weights were wrong.
+
+### Added
+- Test `cscripts/test_nwrem_sampled.do` (sample as large as the risk set equals the full fit, same seed same fit, Monte Carlo agreement of 40 sampled fits with the full risk set, reference values of the full computation for the two-path effects, refusals).
+
 ## [1.8.0] - 2026-12-06
 
 **Summary.** nwrem now covers the statistics, estimators and diagnostics of the R packages remstats and remstimate: the tie statistics of remstats (inertia, reciprocity, degrees, two-paths, recency, baseline) with memory and scaling, time-varying and tie covariates, user statistics, interactions, event weights, case-control sampling, typed events (consider_type, FEtype), undirected events, the actor-oriented model, Bayesian estimation, Schoenfeld residuals and simulation of event sequences. Every new feature is checked against maximum likelihood on the statistics of remstats 4.1.0. The compiled plugin has a new protocol (3): install the Mata library and the plugin of this version together. The examples of the help file and the manual use `nwset ..., dropvars`, so the package now requires nwcommands (core) 3.39.0 or later (no code path of the package itself needs a newer core than 3.36.0).

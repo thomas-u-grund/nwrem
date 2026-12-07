@@ -538,6 +538,10 @@ program nwrem, eclass
 		di as error "sampnum() must be a positive integer and belongs to the ordinal likelihood (not {bf:interval})"
 		error 198
 	}
+	if `__nwrem_sampn' > 0 & `"`actor'"' != "" {
+		di as error "{p 0 0 2}sampnum() belongs to the relational event model and is not available with {bf:actor()}.{p_end}"
+		error 198
+	}
 	local __nwrem_aom = 0
 	if `"`actor'"' != "" {
 		local actor = strlower(`"`actor'"')
@@ -932,6 +936,11 @@ program nwrem, eclass
 	}
 	ereturn scalar df_m = `__nwrem_df'
 	ereturn scalar N_cond = `__nwrem_cond'
+	if `__nwrem_sampn' > 0 {
+		ereturn scalar sampnum = `__nwrem_sampn'
+		ereturn scalar sampseed = `__nwrem_sampseed'
+		ereturn local sampling "case-control"
+	}
 	ereturn scalar aic = `__nwrem_dev' + 2 * `__nwrem_df'
 	local __nwrem_meff2 = `__nwrem_meff' - `__nwrem_interval'
 	if `__nwrem_meff2' - `__nwrem_df' - 1 > 0 {
@@ -989,6 +998,7 @@ program _nwrem_display
 	di as text "`e(title)'"
 	di as text "Network: " as result "`e(depvar)'" _col(40) as text "Actors: " as result e(nodes)
 	di as text "Events: " as result e(N) _col(40) as text "Log likelihood: " as result %9.4f e(ll)
+	if "`e(sampling)'" != "" di as text "Case-control sampling: " as result e(sampnum) as text " non-events per event, seed " as result e(sampseed) _col(40) as text "(weighted sample: log likelihood and ic are for the sample)"
 	di as text "{hline 60}"
 	_nwrem_tabopts __t, `options'
 	ereturn display, `__t'
