@@ -55,7 +55,7 @@ Option & \remstats{} & Statistic $x(j,k)$\\
 
 \paragraph{Weights.} \opt{evweight} weights each earlier event in the history by the value of the event (the third variable of \texttt{nwset ..., eventtime()}); this is the \texttt{weight} column of \texttt{remify}. The weights multiply the memory weight.
 
-\paragraph{Case-control sampling.} With the ordinal likelihood \opt{sampnum(\#)} compares each event not with all the other pairs of its risk set but with a random sample of \# of them, the sampled pairs being weighted by the size of the risk set so that the denominator of equation~(\ref{eq:ordinal}) estimates the full one. \opt{seed()} fixes the sample; a sample of the whole risk set gives the full likelihood. The standard errors are those of the sampled likelihood.
+\paragraph{Case-control sampling.} With the ordinal likelihood \opt{sampnum(\#)} compares each event not with all the other pairs of its risk set but with a random sample of \# of them, the sampled pairs not being weighted: the factor of an event is the conditional probability of the observed pair within the set of the observed pair and its \# sampled pairs, as in \texttt{create\_res(case\_control = TRUE)} and \texttt{estimate\_rem()} of the R package \texttt{dream}. \opt{seed()} fixes the sample; a sample of the whole risk set gives the full likelihood. The statistics of the pairs that are not sampled are not computed (with \opt{scaling(std)} they are, because the standardisation uses all pairs). The standard errors, the log likelihood and the information criteria are those of the sampled likelihood and are comparable only between fits with the same \opt{sampnum()} and \opt{seed()}.
 
 \section{Typed events}\label{sec:rem-types}
 
