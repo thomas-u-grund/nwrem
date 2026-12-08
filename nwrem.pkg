@@ -3,8 +3,8 @@ d nwrem. Relational event models (Butts 2008) for event-time networks declared w
 d Thomas U. Grund, RWTH Aachen University, www.grund.co.uk
 d email: thomas.u.grund@gmail.com
 d GPL-3. Requires the core package nwcommands.
-d Requires nwcommands (core), version 3.39.0 or later
-d Version: 1.9.0
+d Requires nwcommands (core), version 3.52.0 or later
+d Version: 1.9.1
 d Distribution-Date: 08dec2026
 f nwrem.ado
 f _nwrem_libcheck.ado

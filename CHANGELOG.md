@@ -3,6 +3,11 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [1.9.1] - 2026-12-08
+
+### Changed
+- Rebuilt for nwcommands 3.52.0; requires core 3.52.0 or later.
+
 ## [1.9.0] - 2026-12-08
 
 **Summary.** Case-control sampling (`sampnum()`) now follows the R package dream: the sampled controls are unweighted and the likelihood of an event is the conditional probability of the observed dyad within the sampled set. Sampled fits are much faster, because the statistics are computed for the sampled dyads only. The compiled plugin has a new protocol (4): install the Mata library and the plugin of this version together. Fits without `sampnum()` do not change.
