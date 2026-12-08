@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.1  08dec2026 author: Thomas Grund}{...}
+{* *! version 1.9.2  08dec2026 author: Thomas Grund}{...}
 {marker topic}
 {helpb nwtopical##models:Statistical models (separate packages)}
 
@@ -131,14 +131,17 @@
 {synopt:{opt ntdegsnd}}sender's normalized total degree (in+out, averaged) affects the sending rate{p_end}
 {synopt:{opt ntdegrec}}receiver's normalized total degree (in+out, averaged) affects the receiving rate{p_end}
 {syntab:Inertia effects}
-{synopt:{opt frpsndsnd}}"inertia": the fraction of the sender's own past sends that went specifically to this receiver affects the sending rate to that receiver (1/({it:n}-1) for every receiver while the sender has not yet sent anything){p_end}
-{synopt:{opt frrecsnd}}"reciprocity of receipt": the fraction of the sender's own past receipts that came specifically from this receiver affects the sending rate to that receiver (1/({it:n}-1) for every receiver while the sender has not yet received anything){p_end}
+{synopt:{opt frpsndsnd}}"inertia": the fraction of the sender's own past sends that went specifically to this receiver affects the sending rate to that receiver (1/({it:n}-1) for every receiver while
+the sender has not yet sent anything){p_end}
+{synopt:{opt frrecsnd}}"reciprocity of receipt": the fraction of the sender's own past receipts that came specifically from this receiver affects the sending rate to that receiver (1/({it:n}-1) for
+every receiver while the sender has not yet received anything){p_end}
 {syntab:Covariate effects}
 {synopt:{opth covsnd(varlist)}}numeric per-actor covariates (one coefficient each) affect the sending rate (an "ego" effect - the variables are read from the CURRENT dataset, one row per actor,
 matched to the actors by their node labels - see {help nwload}'s {opt xvars} option below){p_end}
 {synopt:{opth covrec(varlist)}}numeric per-actor covariates affect the receiving rate (an "alter" effect){p_end}
 {synopt:{opth covint(varlist)}}numeric per-actor covariates affect both the sending and the receiving rate together (the same variable, one shared coefficient){p_end}
-{synopt:{opth covevent(netlist)}}one or several pairwise (dyad-level) covariates, each affects the rate of the event from sender to receiver directly - {it:netname} must already be a loaded network with the SAME actors
+{synopt:{opth covevent(netlist)}}one or several pairwise (dyad-level) covariates, each affects the rate of the event from sender to receiver directly - {it:netname} must already be a loaded network
+with the SAME actors
 as the event network, one value per ordered (sender,receiver) pair (read from its own tie values, exactly like {help nwergm}'s {opt edgecov()}); a two-mode network is refused (error 6088) and so is a
 network with missing tie values{p_end}
 {syntab:Recency effects}
@@ -147,7 +150,8 @@ receivers, most recent = rank 1; 0 if never sent to before){p_end}
 {synopt:{opt rrecsnd}}"recency of receipt": how RECENTLY (not how often) the sender previously received from this receiver affects the sending rate back to that receiver (1/rank among the sender's own
 past senders, most recent = rank 1; 0 if never received from before) - a recency-based reciprocity effect{p_end}
 {syntab:Triadic and shared-partner effects}
-{synopt:{opt otpsnd}}outbound two-paths: the number of actors {it:k} to whom the sender has sent and who have sent to the receiver (as the sum over {it:k} of the smaller of the two counts) affects the sending rate{p_end}
+{synopt:{opt otpsnd}}outbound two-paths: the number of actors {it:k} to whom the sender has sent and who have sent to the receiver (as the sum over {it:k} of the smaller of the two counts) affects the
+sending rate{p_end}
 {synopt:{opt itpsnd}}inbound two-paths: the same count for the paths from the receiver through some {it:k} to the sender{p_end}
 {synopt:{opt ospsnd}}outbound shared partners: the number of actors to whom both sender and receiver have sent (sum over the partners of the smaller of the two counts){p_end}
 {synopt:{opt ispsnd}}inbound shared partners: the same for the actors who have sent to both sender and receiver{p_end}
@@ -170,9 +174,11 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt totaldegsender}, {opt totaldegreceiver}}in-degree plus out-degree of the sender, of the receiver{p_end}
 {synopt:{opt otp}, {opt itp}, {opt osp}, {opt isp}}outgoing and incoming two-paths, outgoing and incoming shared partners: sum over third actors of the smaller of the two weighted counts{p_end}
 {synopt:{opt unique}}count the third actors of {opt otp}, {opt itp}, {opt osp}, {opt isp} instead of summing the smaller weighted count{p_end}
-{synopt:{opt type(varname)}}event types: a numeric variable with one row per event (row i is event i, in the order in which the events were given to {help nwset}); the risk set becomes the set of all (type, sender, receiver) triples{p_end}
+{synopt:{opt type(varname)}}event types: a numeric variable with one row per event (row i is event i, in the order in which the events were given to {help nwset}); the risk set becomes the set of all
+(type, sender, receiver) triples{p_end}
 {synopt:{opt typeframe(framename)}}the frame that holds the variable of {opt type()} (default: the current dataset){p_end}
-{synopt:{opt considertype(string)}}how the history statistics treat the types: {opt ignore} (default; the history of all events, one coefficient), {opt separate} (one coefficient per type of the past events) or {opt interact} (one coefficient per past type and type of the candidate event); for all statistics or {it:effect}{bf:=}{it:mode} for some{p_end}
+{synopt:{opt considertype(string)}}how the history statistics treat the types: {opt ignore} (default; the history of all events, one coefficient), {opt separate} (one coefficient per type of the past
+events) or {opt interact} (one coefficient per past type and type of the candidate event); for all statistics or {it:effect}{bf:=}{it:mode} for some{p_end}
 {synopt:{opt fetype}}fixed effects of the event types (a dummy for every type but the first); needs {opt type()}{p_end}
 {synopt:{opt recencycontinue}}1/(t - t' + 1), where t' is the time of the last event of the same dyad (0 if none){p_end}
 {synopt:{opt recencysendsender}}the same with the last time the sender sent an event{p_end}
@@ -181,36 +187,64 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt recencyreceivereceiver}}the same with the last time the receiver received an event{p_end}
 {synopt:{opt baseline}}a constant: identified by the waiting-time likelihood ({opt interval}) only{p_end}
 {synopt:{opt tvsend(varlist)}, {opt tvreceive(varlist)}}value of a time-varying actor covariate for the sender, for the receiver{p_end}
-{synopt:{opt tvsame()}, {opt tvdifference()}, {opt tvsigneddifference()}, {opt tvaverage()}, {opt tvminimum()}, {opt tvmaximum()}}pair statistics of a time-varying actor covariate: equal (1/0), absolute difference, sender minus receiver, mean, minimum, maximum{p_end}
-{synopt:{opt tvid(varname)}, {opt tvtime(varname)}}the data set holds one row per actor and time: {opt tvid()} gives the actor (the node name), {opt tvtime()} the time from which the values in the row hold{p_end}
-{synopt:{opt tiecov(varlist)}}tie (dyad) covariates, time-varying: the data in memory has one row per dyad and change, with {opt tieid1()} (sender), {opt tieid2()} (receiver), {opt tietime()} (time from which the value holds) and the covariates; a dyad without a row has the value 0 until its first row (remstats {bf:tie}){p_end}
-{synopt:{opt userstat(namelist)}}user statistics: Mata matrices with one row per event (in time order) and n*n columns (row by row, the cell of sender j and receiver k is column (j-1)*n+k); the statistic at the event (remstats {bf:userStat}). A constant statistic over dyads gives an event covariate, usable in interactions{p_end}
-{synopt:{opt interactions(string)}}products of two coefficients of the extended effects (as named in the table), written {it:a}{bf:*}{it:b}, for example {bf:inertia*tvsend_x}; both main effects must be in the model{p_end}
-{synopt:{opt actor(stage)}}actor-oriented model (remstats {bf:model = "actor"}): {bf:sender} fits the choice of the sender among all actors (or, with {opt interval}, the sender rates) with sender effects ({opt outdegsender}, {opt indegsender}, {opt totaldegsender}, {opt recencysendsender}, {opt recencyreceivesender}, {opt tvsend}, {opt nodsnd}, {opt nidsnd}, ...); {bf:receiver} fits the choice of the receiver given the observed sender with dyad and receiver effects. The two stages are separate fits; the log likelihood of the model is the sum of the two{p_end}
-{synopt:{opt undirected}}undirected events: the risk set holds the pairs of actors; the history is symmetric and the effects are {bf:inertia}, {opt degreemin}, {opt degreemax}, {opt degreediff} (absolute difference), {opt totaldegreedyad}, {opt sp} (shared partners, with {opt unique}), {opt recencycontinue}, {opt baseline} and the covariate effects of the extended family; the effects of the directed events are not allowed{p_end}
+{synopt:{opt tvsame()}, {opt tvdifference()}, {opt tvsigneddifference()}, {opt tvaverage()}, {opt tvminimum()}, {opt tvmaximum()}}pair statistics of a time-varying actor covariate: equal (1/0),
+absolute difference, sender minus receiver, mean, minimum, maximum{p_end}
+{synopt:{opt tvid(varname)}, {opt tvtime(varname)}}the data set holds one row per actor and time: {opt tvid()} gives the actor (the node name), {opt tvtime()} the time from which the values in the row
+hold{p_end}
+{synopt:{opt tiecov(varlist)}}tie (dyad) covariates, time-varying: the data in memory has one row per dyad and change, with {opt tieid1()} (sender), {opt tieid2()} (receiver), {opt tietime()} (time
+from which the value holds) and the covariates; a dyad without a row has the value 0 until its first row (remstats {bf:tie}){p_end}
+{synopt:{opt userstat(namelist)}}user statistics: Mata matrices with one row per event (in time order) and n*n columns (row by row, the cell of sender j and receiver k is column (j-1)*n+k); the
+statistic at the event (remstats {bf:userStat}). A constant statistic over dyads gives an event covariate, usable in interactions{p_end}
+{synopt:{opt interactions(string)}}products of two coefficients of the extended effects (as named in the table), written {it:a}{bf:*}{it:b}, for example {bf:inertia*tvsend_x}; both main effects must
+be in the model{p_end}
+{synopt:{opt actor(stage)}}actor-oriented model (remstats {bf:model = "actor"}): {bf:sender} fits the choice of the sender among all actors (or, with {opt interval}, the sender rates) with sender
+effects ({opt outdegsender}, {opt indegsender}, {opt totaldegsender}, {opt recencysendsender}, {opt recencyreceivesender}, {opt tvsend}, {opt nodsnd}, {opt nidsnd}, ...); {bf:receiver} fits the choice
+of the receiver given the observed sender with dyad and receiver effects. The two stages are separate fits; the log likelihood of the model is the sum of the two{p_end}
+{synopt:{opt undirected}}undirected events: the risk set holds the pairs of actors; the history is symmetric and the effects are {bf:inertia}, {opt degreemin}, {opt degreemax}, {opt degreediff}
+(absolute difference), {opt totaldegreedyad}, {opt sp} (shared partners, with {opt unique}), {opt recencycontinue}, {opt baseline} and the covariate effects of the extended family; the effects of the
+directed events are not allowed{p_end}
 {synopt:{opt evweight}}weights the history by the value of the events (the third variable of {cmd:nwset ... , eventtime()}); remify's weight column{p_end}
-{synopt:{opt sampnum(#)}}case-control sampling of the risk set: at each event (after {opt condition()}) the likelihood contains the observed dyad and # dyads drawn at random, without replacement, from the other dyads of the risk set. The factor of an event is the conditional probability of the observed dyad within this sampled set; the controls are not weighted (as in {bf:create_res(case_control = TRUE)} and {bf:estimate_rem()} of the R package dream; Vu et al. 2015, Lerner and Lomi 2020). The estimates agree with the fit on the full risk set up to sampling error and a small finite-sample bias at small #, the standard errors are larger; with # at least R-1 (R the size of the risk set) all dyads are used and the fit equals the fit without sampling. {opt seed()} fixes the draw (same seed, same fit); the random sets are not those of dream, so single fits differ and only averages over seeds agree. The statistics of the dyads that are not drawn are not computed, so large risk sets fit much faster, most of all with the two-path effects {opt otp}, {opt itp}, {opt osp}, {opt isp}; with {opt scaling(std)} all statistics are computed, because the standardisation uses the mean and the standard deviation over all dyads of the risk set (no gain in speed, same result). The history statistics always use all events. Ordinal likelihood only; not with {opt interval}: dream draws controls for its interval model too, but takes the sampled set as the risk set in the rate integral, and its slopes are then biased (for 12 actors and 500 events: 0.076 and 0.151 on average with 5 controls, 0.093 and 0.182 with 20, against 0.107 and 0.195 in the full risk set), so nwrem does not offer it. Not with {opt actor()}. The log likelihood and the information criteria of a sampled fit refer to the sampled sets and are not comparable with those of a fit without sampling{p_end}
-{synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k) log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper included){p_end}
+{synopt:{opt sampnum(#)}}case-control sampling of the risk set: at each event (after {opt condition()}) the likelihood contains the observed dyad and # dyads drawn at random, without replacement, from
+the other dyads of the risk set. The factor of an event is the conditional probability of the observed dyad within this sampled set; the controls are not weighted (as in
+{bf:create_res(case_control = TRUE)} and {bf:estimate_rem()} of the R package dream; Vu et al. 2015, Lerner and Lomi 2020). The estimates agree with the fit on the full risk set up to sampling error
+and a small finite-sample bias at small #, the standard errors are larger; with # at least R-1 (R the size of the risk set) all dyads are used and the fit equals the fit without sampling. {opt seed()}
+fixes the draw (same seed, same fit); the random sets are not those of dream, so single fits differ and only averages over seeds agree. The statistics of the dyads that are not drawn are not computed,
+so large risk sets fit much faster, most of all with the two-path effects {opt otp}, {opt itp}, {opt osp}, {opt isp}; with {opt scaling(std)} all statistics are computed, because the standardisation
+uses the mean and the standard deviation over all dyads of the risk set (no gain in speed, same result). The history statistics always use all events. Ordinal likelihood only; not with
+{opt interval}: dream draws controls for its interval model too, but takes the sampled set as the risk set in the rate integral, and its slopes are then biased (for 12 actors and 500 events: 0.076 and
+0.151 on average with 5 controls, 0.093 and 0.182 with 20, against 0.107 and 0.195 in the full risk set), so nwrem does not offer it. Not with {opt actor()}. The log likelihood and the information
+criteria of a sampled fit refer to the sampled sets and are not comparable with those of a fit without sampling{p_end}
+{synopt:{opt memory(type)}}how earlier events are weighted: {bf:full} (default; all events count 1), {bf:window} (events up to {opt memvalue()} time units back), {bf:decay} (weight exp(-(t'-t_k)
+log(2)/{opt memvalue()}) with the time t' of the previous event, as in remstats), {bf:interval} (events between the two {opt memvalue()} limits back; the lower limit excluded, the upper
+included){p_end}
 {synopt:{opt memvalue(# [#])}}the window length, the half-life, or the lower and upper limit{p_end}
-{synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the default with {opt interval}){p_end}
-{synopt:{opt scaling(type)}}{bf:none} (default), {bf:prop} (degrees divided by the total weight, total degrees by twice that, {opt inertia} by the out-degree of the sender, {opt reciprocity} by the in-degree of the sender; 1/(n-1) when that is 0) or {bf:std} (z-score over the risk set); a single word applies to all extended effects, a list such as {bf:inertia=prop outdegsender=std} to the named ones{p_end}
+{synopt:{opt memtime(order|actual)}}the time of memory and recency: the number of the event ({bf:order}; the default with the ordinal likelihood, as in remstats) or the event time ({bf:actual}; the
+default with {opt interval}){p_end}
+{synopt:{opt scaling(type)}}{bf:none} (default), {bf:prop} (degrees divided by the total weight, total degrees by twice that, {opt inertia} by the out-degree of the sender, {opt reciprocity} by the
+in-degree of the sender; 1/(n-1) when that is 0) or {bf:std} (z-score over the risk set); a single word applies to all extended effects, a list such as {bf:inertia=prop outdegsender=std} to the named
+ones{p_end}
 {syntab:Likelihood and estimation}
-{synopt:{opt interval}}waiting-time (interval) likelihood: the times between events enter the likelihood, so the model describes the rate of events and not only their order; requires strictly increasing event times{p_end}
+{synopt:{opt interval}}waiting-time (interval) likelihood: the times between events enter the likelihood, so the model describes the rate of events and not only their order; requires strictly
+increasing event times{p_end}
 {synopt:{opt starttime(#)}}start of the observation, with {opt interval}; default 0{p_end}
 {synopt:{opt endtime(#)}}end of the observation, with {opt interval}; the last interval, from the last event to the end, enters as a survival term; default the time of the last event{p_end}
 {synopt:{opt condition(#)}}the first {it:#} events only build the history of the statistics and do not enter the likelihood{p_end}
-{synopt:{opt covmatch(position|label)}}how the networks of {opt covevent()} and {opt riskset()} are matched to the actors of the event network: by {opt position} (the default; row and column {it:i} of the network are actor {it:i}) or by node {opt label}; see {it:Matching} below{p_end}
+{synopt:{opt covmatch(position|label)}}how the networks of {opt covevent()} and {opt riskset()} are matched to the actors of the event network: by {opt position} (the default; row and column {it:i} of
+the network are actor {it:i}) or by node {opt label}; see {it:Matching} below{p_end}
 {synopt:{opth same(varlist)}}pairwise covariates made from per-actor variables: 1 if sender and receiver have the same value of the variable, 0 otherwise{p_end}
 {synopt:{opth difference(varlist)}}absolute difference of the values of sender and receiver{p_end}
 {synopt:{opth signeddifference(varlist)}}value of the sender minus value of the receiver{p_end}
 {synopt:{opth average(varlist)}}average of the values of sender and receiver{p_end}
 {synopt:{opth minimum(varlist)}}smaller of the values of sender and receiver{p_end}
 {synopt:{opth maximum(varlist)}}larger of the values of sender and receiver{p_end}
-{synopt:{opth riskset(netname)}}network with the same actors; a tie value of 0 means that the ordered pair can never be an event, any other value that it can; the pairs that are not possible leave the risk set at every event{p_end}
+{synopt:{opth riskset(netname)}}network with the same actors; a tie value of 0 means that the ordered pair can never be an event, any other value that it can; the pairs that are not possible leave the
+risk set at every event{p_end}
 {synopt:{opth entry(varname)}}per-actor time of entry: before it the actor is not in the risk set (as sender or receiver); missing means present from the start{p_end}
 {synopt:{opth exit(varname)}}per-actor time of exit: after it the actor leaves the risk set; missing means present until the end{p_end}
-{synopt:{opt bayes(method)}}Bayesian estimation around the posterior mode, with the priors of {opt postmode} (options {opt priormean()}, {opt priorscale()}, {opt priordf()}): {bf:mcmc} (random-walk Metropolis; the step size is tuned during the burn-in) or {bf:sir} (sampling importance resampling from a multivariate t at the mode){p_end}
-{synopt:{opt draws(#)}, {opt burnin(#)}, {opt thin(#)}}number of posterior draws (default 2000), burn-in of the chain (500) and thinning (1); {opt seed()} fixes the random numbers. The table shows posterior means and standard deviations; {cmd:e(draws)}, {cmd:e(ci_post)} (2.5% and 97.5% quantiles), {cmd:e(accept)} and {cmd:e(ess)} hold the sample{p_end}
+{synopt:{opt bayes(method)}}Bayesian estimation around the posterior mode, with the priors of {opt postmode} (options {opt priormean()}, {opt priorscale()}, {opt priordf()}): {bf:mcmc} (random-walk
+Metropolis; the step size is tuned during the burn-in) or {bf:sir} (sampling importance resampling from a multivariate t at the mode){p_end}
+{synopt:{opt draws(#)}, {opt burnin(#)}, {opt thin(#)}}number of posterior draws (default 2000), burn-in of the chain (500) and thinning (1); {opt seed()} fixes the random numbers. The table shows
+posterior means and standard deviations; {cmd:e(draws)}, {cmd:e(ci_post)} (2.5% and 97.5% quantiles), {cmd:e(accept)} and {cmd:e(ess)} hold the sample{p_end}
 {synopt:{opt postmode}}posterior mode instead of maximum likelihood: independent Student t priors on all coefficients (R {cmd:relevent}'s {cmd:fit.method="BPM"}){p_end}
 {synopt:{opt priormean(#)}}location of the prior; default 0{p_end}
 {synopt:{opt priorscale(#)}}scale of the prior; default 100{p_end}
@@ -219,9 +253,11 @@ past senders, most recent = rank 1; 0 if never received from before) - a recency
 {synopt:{opt seed(#)}}set the random-number seed before estimation; the fit starts from zero and uses random starting values only when the Newton iteration
 does not reach a maximum (no maximum exists, or effects are not identified), so the seed makes such fits reproducible; different seeds give the same MLE up to the
 convergence tolerance, except along the flat likelihood ridges described in the note on precision below; {it:#} is an integer between 0 and 2147483647{p_end}
-{synopt:{opt ci}}Show the confidence intervals in the coefficient table. By default the table shows the coefficient names in full, and the intervals are left out (as with {opt noci}) at a {cmd:set linesize} below 100, where names of up to 32 characters do not fit next to them. With {opt ci} the intervals are shown and long names are cut (e.g. {cmd:covevent_sa~p}){p_end}
+{synopt:{opt ci}}Show the confidence intervals in the coefficient table. By default the table shows the coefficient names in full, and the intervals are left out (as with {opt noci}) at a
+{cmd:set linesize} below 100, where names of up to 32 characters do not fit next to them. With {opt ci} the intervals are shown and long names are cut (e.g. {cmd:covevent_sa~p}){p_end}
 {synopt:{opt level(#)}}confidence level of the intervals; giving it also shows them, as {opt ci}; default {cmd:level(95)} or as set by {cmd:set level}{p_end}
-{synopt:{it:{help estimation_options##display_options:display_options}}}{opt noci}, {opt nopvalues}, {opt cformat(%fmt)}, {opt pformat(%fmt)}, {opt sformat(%fmt)} and the other display options of Stata's estimation commands{p_end}
+{synopt:{it:{help estimation_options##display_options:display_options}}}{opt noci}, {opt nopvalues}, {opt cformat(%fmt)}, {opt pformat(%fmt)}, {opt sformat(%fmt)} and the other display options of
+Stata's estimation commands{p_end}
 {synoptline}
 {p2colreset}{...}
 {pstd}At least one effect must be specified. Typed without arguments (or with display options only: {opt ci}, {opt level()}, ...),
@@ -497,11 +533,13 @@ with {opt interval} its time. {opt scaling(std)} standardises these effects over
 {title:Postestimation: diagnostics and graphs}
 
 {pstd}
-{cmd:estat residuals} gives the Schoenfeld residuals of every coefficient (the statistic of the observed dyad minus its expectation over the risk set under the fitted model, at each event), a test of a trend over the events for each coefficient and a plot of the standardised residuals with a smoother; {opt coef()} chooses the coefficient of the plot, {opt frame()} keeps the residuals in a frame.
+{cmd:estat residuals} gives the Schoenfeld residuals of every coefficient (the statistic of the observed dyad minus its expectation over the risk set under the fitted model, at each event), a test of
+a trend over the events for each coefficient and a plot of the standardised residuals with a smoother; {opt coef()} chooses the coefficient of the plot, {opt frame()} keeps the residuals in a frame.
 {cmd:estat rank}, {cmd:estat actors} and {cmd:estat time} check the fit of the model: the rank of every observed
 event among all dyads of its risk set by the fitted linear predictor (with the share of top-{it:k} hits), observed versus
 expected events by sender and receiver, and observed versus expected counts over time, each with a graph. They are
-extensions of {cmd:nwrem}; {it:relevent} has no such methods. The graphs are drawn by default ({opt noplot} gives the table only) and take {opt name()}, {opt saving()}, {opt export()} and all {cmd:twoway} options. See {help nwrem_estat}.
+extensions of {cmd:nwrem}; {it:relevent} has no such methods. The graphs are drawn by default ({opt noplot} gives the table only) and take {opt name()}, {opt saving()}, {opt export()} and all
+{cmd:twoway} options. See {help nwrem_estat}.
 
 
 {title:Examples}
@@ -606,7 +644,8 @@ observation at time 12:{p_end}
 
 	{cmd:. nwrem chat, nodsnd nidrec interval endtime(12) condition(5)}
 
-{pstd}Allow only some pairs to be events, here the pairs given by the ties of a network {cmd:allowed} (in this small example, every pair of different actors); {opt entry()} and {opt exit()} name per-actor variables with the times at which an actor joins and leaves:{p_end}
+{pstd}Allow only some pairs to be events, here the pairs given by the ties of a network {cmd:allowed} (in this small example, every pair of different actors); {opt entry()} and {opt exit()} name
+per-actor variables with the times at which an actor joins and leaves:{p_end}
 
 	{cmd:. mata: M = J(3, 3, 1) - I(3)}
 	{cmd:. nwset, mat(M) directed name(allowed) labs(n1,n2,n3)}
@@ -649,7 +688,8 @@ regardless of how often (contrast with {cmd:frpsndsnd} above, which is about fre
 {synopt:{bf:e(depvar)}}name of the event network fit{p_end}
 {synopt:{bf:e(cmdline)}}the command as typed (used by {help nwrem_estat:estat} to set the model up again){p_end}
 {synopt:{bf:e(estat_cmd)}}{bf:nwrem_estat}{p_end}
-{synopt:{bf:e(unidentified)}}effects without a usable standard error (left out because they are exactly collinear with others: coefficient 0; or a standard error above 100); empty when all are identified{p_end}
+{synopt:{bf:e(unidentified)}}effects without a usable standard error (left out because they are exactly collinear with others: coefficient 0; or a standard error above 100); empty when all are
+identified{p_end}
 
 {p2col 5 20 24 2: Matrices}{p_end}
 {synopt:{bf:e(b)}}coefficient vector{p_end}
@@ -679,7 +719,8 @@ library does not load either, use {cmd:nwinstall, buildmata(all)}. The build cle
 {title:Manual}
 
 {pstd}
-A user manual (PDF in the {cmd:manual} folder of the package source) is archived at Zenodo, {browse "https://doi.org/10.5281/zenodo.24398012":doi:10.5281/zenodo.24398012}, all versions. Please cite it by that address and report the package version printed by {cmd:nwrem version}.
+A user manual (PDF in the {cmd:manual} folder of the package source) is archived at Zenodo, {browse "https://doi.org/10.5281/zenodo.24398012":doi:10.5281/zenodo.24398012}, all versions. Please cite it
+by that address and report the package version printed by {cmd:nwrem version}.
 {p_end}
 
 
@@ -723,4 +764,4 @@ Then read {browse "https://nwcommands.org/nwrem/tutorial-1-first-rem/":nwrem Tut
 {p 4 14 2}Help: {help nwrem_estat}, {help nwset}, {help nwattime}, {help nwergm}, {help nwsaom}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.9.1, 8 December 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.9.2, 8 December 2026}{p_end}{* nwversion}

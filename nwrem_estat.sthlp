@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.1  08dec2026 author: Thomas Grund}{...}
+{* *! version 1.9.2  08dec2026 author: Thomas Grund}{...}
 {helpb nwtopical##models:Statistical models (separate packages)}
 
 
@@ -30,7 +30,10 @@
 {pstd}
 These {cmd:estat} subcommands check how well a fitted relational event model reproduces the data. Each one evaluates the
 fitted linear predictor of {it:every} dyad of the risk set at {it:every} event, in the compiled plugin of the package,
-at the coefficients stored in {cmd:e(b)}. R's {it:relevent} has no such diagnostics: they are extensions of {cmd:nwrem}. The standard subcommands of {cmd:estat} ({cmd:estat vce}, {cmd:estat summarize}, {cmd:estat ic}) work after {cmd:nwrem} as after any estimation command. After a fit with {opt sampnum()}, {cmd:estat ic} adds a note: the log likelihood, AIC and BIC refer to the sampled risk sets and are comparable only between fits with the same {opt sampnum()} and {opt seed()} (the draw does not depend on the effects, so such fits use the same sampled sets; {cmd:lrtest} of two such nested fits is a likelihood-ratio statistic of the sampled sets, not of the full likelihood).
+at the coefficients stored in {cmd:e(b)}. R's {it:relevent} has no such diagnostics: they are extensions of {cmd:nwrem}. The standard subcommands of {cmd:estat} ({cmd:estat vce},
+{cmd:estat summarize}, {cmd:estat ic}) work after {cmd:nwrem} as after any estimation command. After a fit with {opt sampnum()}, {cmd:estat ic} adds a note: the log likelihood, AIC and BIC refer to
+the sampled risk sets and are comparable only between fits with the same {opt sampnum()} and {opt seed()} (the draw does not depend on the effects, so such fits use the same sampled sets; {cmd:lrtest}
+of two such nested fits is a likelihood-ratio statistic of the sampled sets, not of the full likelihood).
 
 {pstd}
 The model is set up again exactly as for the fit: {cmd:estat} runs the data preparation of the command line stored in
@@ -83,17 +86,21 @@ and the number expected under the model.
 
 {phang}{opt labels} labels the points of {cmd:estat actors} with the actor names. {opt list} lists the table of all actors.
 
-{phang}{opt noequal} ({cmd:estat actors}) lets the two axes of a panel have different ranges; by default both run from 0 to the same maximum and the panel is square, so that the 45 degree line is the diagonal.
+{phang}{opt noequal} ({cmd:estat actors}) lets the two axes of a panel have different ranges; by default both run from 0 to the same maximum and the panel is square, so that the 45 degree line is the
+diagonal.
 
 {phang}{opt noplot} shows the table only. {opt name()}, {opt saving()}, {opt export()} and graph options need the graph and are errors with {opt noplot}.
 
-{phang}{opt name(name)} names the graph in memory. The default names are {cmd:rank}, {cmd:actors} and {cmd:time}; an existing graph of that name is replaced. A trailing {cmd:, replace} is accepted and ignored.
+{phang}{opt name(name)} names the graph in memory. The default names are {cmd:rank}, {cmd:actors} and {cmd:time}; an existing graph of that name is replaced. A trailing {cmd:, replace} is accepted and
+ignored.
 
 {phang}{opt saving(filename)} saves the graph as a {cmd:.gph} file (extension added; an existing file is replaced).
 
-{phang}{opt export(filename [, graph_export_options])} exports the graph with {cmd:graph export}; the extension sets the format ({cmd:.png}, {cmd:.pdf}, {cmd:.svg} ...), an existing file is replaced, and options such as {opt width()} are those of {helpb graph export}.
+{phang}{opt export(filename [, graph_export_options])} exports the graph with {cmd:graph export}; the extension sets the format ({cmd:.png}, {cmd:.pdf}, {cmd:.svg} ...), an existing file is replaced,
+and options such as {opt width()} are those of {helpb graph export}.
 
-{phang}{it:twoway_options} are all other options. They go to {cmd:twoway} ({cmd:histogram} for {cmd:plot(hist)}; {cmd:graph combine} for the two panels of {cmd:estat actors}), appended last, so they override the defaults, for example {opt scheme()}, {opt title()} or {opt xlabel()}. The default titles are black; {cmd:title("")} removes the title.
+{phang}{it:twoway_options} are all other options. They go to {cmd:twoway} ({cmd:histogram} for {cmd:plot(hist)}; {cmd:graph combine} for the two panels of {cmd:estat actors}), appended last, so they
+override the defaults, for example {opt scheme()}, {opt title()} or {opt xlabel()}. The default titles are black; {cmd:title("")} removes the title.
 
 {pstd}
 The graph needs the core package nwcommands, version 3.29.0 or later; with an older core the graph stops with r(199) and a message ({opt noplot} works with any core).
@@ -166,4 +173,4 @@ See {help nwrem##plugin:compiled plugin and Mata library}, {help nwrem##manual:m
 {p 4 14 2}Help: {help nwrem}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.9.1, 8 December 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.9.2, 8 December 2026}{p_end}{* nwversion}
