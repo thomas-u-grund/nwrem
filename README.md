@@ -1,6 +1,6 @@
 # nwrem
 
-<!--version-->**Version 1.9.3** (released 10 December 2026)<!--/version-->
+<!--version-->**Version 1.9.4** (released 10 December 2026)<!--/version-->
 
 Relational event models (REM) for Stata, written from Butts (2008) and cross-checked with the R package `relevent`. Part of the [nwcommands](https://nwcommands.org) family of Stata packages for network analysis.
 

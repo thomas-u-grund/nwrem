@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.3  10dec2026 author: Thomas Grund}{...}
+{* *! version 1.9.4  10dec2026 author: Thomas Grund}{...}
 {marker topic}
 {helpb nwtopical##models:Statistical models (separate packages)}
 
@@ -764,4 +764,4 @@ Then read {browse "https://nwcommands.org/nwrem/tutorial-1-first-rem/":nwrem Tut
 {p 4 14 2}Help: {help nwrem_estat}, {help nwset}, {help nwattime}, {help nwergm}, {help nwsaom}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.9.3, 10 December 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.9.4, 10 December 2026}{p_end}{* nwversion}

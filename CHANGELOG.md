@@ -3,6 +3,11 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [1.9.4] - 2026-12-10
+
+### Changed
+- The Linux plugin is built on Ubuntu 22.04 with a check of its glibc requirement. No change for users: the plugin loads on the same systems as in 1.9.3, and nothing in the output or the results changes.
+
 ## [1.9.3] - 2026-12-10
 
 **Summary.** Patch release: a clearer message when the compiled plugin is missing or cannot be loaded. No change to estimates, syntax or the manual.
