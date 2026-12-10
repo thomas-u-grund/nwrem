@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.9.2  08dec2026 author: Thomas Grund}{...}
+{* *! version 1.9.3  10dec2026 author: Thomas Grund}{...}
 {helpb nwtopical##models:Statistical models (separate packages)}
 
 
@@ -173,4 +173,4 @@ See {help nwrem##plugin:compiled plugin and Mata library}, {help nwrem##manual:m
 {p 4 14 2}Help: {help nwrem}{p_end}
 
 {hline}
-{pstd}{it:nwrem version 1.9.2, 8 December 2026}{p_end}{* nwversion}
+{pstd}{it:nwrem version 1.9.3, 10 December 2026}{p_end}{* nwversion}
