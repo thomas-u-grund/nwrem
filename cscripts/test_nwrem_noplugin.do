@@ -58,6 +58,32 @@ adopath ++ `"`sc'"'
 capture program drop nwrem
 capture program drop _nwrem_libcheck
 
+* the text of the error must tell the user what to do: the real load error, how to compile the plugin, and the page that explains it
+program define __chk_msg
+	args cmd needle1 needle2
+	tempfile lg
+	quietly log using `"`lg'"', text replace name(__chkmsg)
+	capture noisily `cmd'
+	local __rc = _rc
+	quietly log close __chkmsg
+	tempname fh
+	local txt ""
+	file open `fh' using `"`lg'"', read text
+	file read `fh' line
+	while r(eof) == 0 {
+		local txt `"`txt' `macval(line)'"'
+		file read `fh' line
+	}
+	file close `fh'
+	foreach n in "`needle1'" "`needle2'" "nwinstall, buildplugin(nwrem)" "https://nwcommands.org/nwrem/install/" {
+		if `"`n'"' != "" & strpos(`"`txt'"', `"`n'"') == 0 {
+			di as error `"message lacks: `n'"'
+			exit 9
+		}
+	}
+	c_local __chkrc `__rc'
+end
+
 * (a) no plugin
 foreach cmd in "nwrem chk, nodsnd nidrec" "nwrem chk, frpsndsnd rsndsnd" {
 	capture noisily `cmd'
@@ -65,6 +91,9 @@ foreach cmd in "nwrem chk, nodsnd nidrec" "nwrem chk, frpsndsnd rsndsnd" {
 }
 * the frame of the fit does not stay behind, the current frame is unchanged
 assert "`c(frame)'" == "default"
+__chk_msg "nwrem chk, nodsnd nidrec" "was not found" ""
+assert `__chkrc' == 601
+di as text "  PASS: the message for a missing plugin names nwinstall, buildplugin and the install page"
 di as text "  PASS: no plugin file -> r(601)"
 
 * (b) a file that is no plugin
@@ -77,6 +106,9 @@ assert "`c(frame)'" == "default"
 capture frame __nwrem_native: describe
 assert _rc != 0
 di as text "  PASS: a file that cannot be loaded -> r(3495), no frame left behind"
+__chk_msg "nwrem chk, nodsnd nidrec" "exists but cannot be loaded" ""
+assert `__chkrc' == 3495
+di as text "  PASS: the message for a file that cannot be loaded says so, names buildplugin and the install page"
 erase `"`sc'/`pname'"'
 
 * (c) the plugin of this tree

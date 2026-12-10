@@ -3,6 +3,11 @@
 All notable changes to nwrem are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **A plugin that exists but cannot be loaded is reported as such.** The message now quotes the system's own load error (for example that the C library of the computer is too old) and says to compile the plugin on this computer with `nwinstall, buildplugin(nwrem)` (needs a C compiler: gcc and make on Linux) and points to the installation page https://nwcommands.org/nwrem/install/. Before, such a file was reported as "too old for this version". "Too old" stays for a true version mismatch, and the message for a missing plugin file gives the same advice. nwrem has no slower fallback; every fit needs the plugin.
+
 ## [1.9.2] - 2026-12-08
 
 ### Fixed

@@ -162,7 +162,7 @@ real matrix rem_sorted_events(real matrix rawevents)
 	evaluation, only theta travels (at full double precision), the result (log likelihood, gradient, Hessian) comes back in v2.
 	The plugin must exist and speak the protocol of this package (RemNat::open() asks it with code 99):
 	  r(601)  the plugin file for this platform is not installed
-	  r(3495) the installed plugin is too old for this version of nwrem (or cannot be loaded)
+	  r(3495) the installed plugin is too old for this version of nwrem (a plugin file that cannot be loaded gets its own message)
 */
 class RemNat {
 	real scalar L        // length of the blob
@@ -188,9 +188,38 @@ class RemNat {
 	void setdrop()
 }
 
+/* The system's message when the plugin file cannot be loaded (Stata prints it, e.g. "libc.so.6: version `GLIBC_2.38' not found"):
+   the load is repeated with output into a scratch log. Returns "" when nothing could be read. */
+string scalar RemPluginLoadMsg(string scalar plugin)
+{
+	string scalar f, line, msg
+	real scalar fh
+	f = st_tempfilename()
+	stata("capture log close __nwrem_pl")
+	stata("capture quietly log using " + char(34) + f + char(34) + ", text replace name(__nwrem_pl)")
+	stata("capture noisily program remnative, plugin using(" + char(34) + plugin + char(34) + ")")
+	stata("capture log close __nwrem_pl")
+	msg = ""
+	if (fileexists(f)) {
+		fh = fopen(f, "r")
+		while ((line = fget(fh)) != J(0, 0, "")) {
+			line = strtrim(line)
+			if (line == "" | substr(line, 1, 3) == "***" | strpos(line, "log:") == 1) continue
+			if (strpos(line, "program remnative") > 0 | strpos(line, "capture") == 1 | strpos(line, "name:") == 1 | strpos(line, "opened on:") > 0) continue
+			// a long log line is continued on the next line after "> "
+			if (substr(line, 1, 2) == "> ") msg = msg + substr(line, 3)
+			else msg = msg + (msg == "" ? "" : " ") + line
+		}
+		fclose(fh)
+		unlink(f)
+	}
+	if (strlen(msg) > 300) msg = substr(msg, 1, 300)
+	return(subinstr(subinstr(msg, "{", "("), "}", ")"))
+}
+
 void RemNat::open()
 {
-	string scalar p, fname, q
+	string scalar p, fname, q, msg
 	real scalar rc, junk, ver
 
 	isopen = 0
@@ -199,7 +228,7 @@ void RemNat::open()
 	fname = RemNativePluginFilename()
 	p = RemNativePluginPath()
 	if (p == "" | !fileexists(p)) {
-		errprintf("{p 0 0 2}nwrem: the compiled plugin {bf:%s} was not found. nwrem fits every model with this plugin and has no Mata fallback; reinstall the package with {bf:net install nwrem, replace}.{p_end}\n", fname)
+		errprintf("{p 0 0 2}nwrem: the compiled plugin {bf:%s} was not found. nwrem fits every model with this plugin and has no Mata fallback. Reinstall the package with {bf:net install nwrem, replace} or compile the plugin on this computer with {bf:nwinstall, buildplugin(nwrem)} (needs a C compiler: gcc and make on Linux; see https://nwcommands.org/nwrem/install/).{p_end}\n", fname)
 		exit(601)
 	}
 	origframe = st_framecurrent()
@@ -213,12 +242,18 @@ void RemNat::open()
 	q = char(34)
 	stata("capture program drop remnative")
 	stata("capture program remnative, plugin using(" + q + p + q + ")")
+	if (st_numscalar("c(rc)") != 0 & st_numscalar("c(rc)") != 110) {
+		msg = RemPluginLoadMsg(p)
+		close()
+		errprintf("{p 0 0 2}nwrem: the plugin file {bf:%s} exists but cannot be loaded on this computer%s. nwrem fits every model with this plugin and has no Mata fallback. Compile the plugin on this computer with {bf:nwinstall, buildplugin(nwrem)} (needs a C compiler: gcc and make on Linux; see https://nwcommands.org/nwrem/install/).{p_end}\n", fname, (msg == "" ? "" : " (" + msg + ")"))
+		exit(3495)
+	}
 	rc = _stata("plugin call remnative v1 v2, " + q + "99 0 0 0 0 0 0" + q, 1)
 	ver = .
 	if (rc == 0) ver = st_data(1, 2)
 	if (rc != 0 | ver != REM_PROTOCOL_NEEDED()) {
 		close()
-		errprintf("{p 0 0 2}nwrem: the installed plugin {bf:%s} is too old for this version of nwrem (or it cannot be loaded). Reinstall the package with {bf:net install nwrem, replace}.{p_end}\n", fname)
+		errprintf("{p 0 0 2}nwrem: the installed plugin {bf:%s} is too old for this version of nwrem. Update it with {bf:net install nwrem, replace}, or compile the plugin on this computer with {bf:nwinstall, buildplugin(nwrem)} (needs a C compiler: gcc and make on Linux; see https://nwcommands.org/nwrem/install/).{p_end}\n", fname)
 		exit(3495)
 	}
 }
