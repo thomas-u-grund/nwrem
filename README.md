@@ -1,6 +1,6 @@
 # nwrem
 
-<!--version-->**Version 1.9.4** (released 10 December 2026)<!--/version-->
+<!--version-->**Version 1.9.5** (released 20 December 2026)<!--/version-->
 
 Relational event models (REM) for Stata, written from Butts (2008) and cross-checked with the R package `relevent`. Part of the [nwcommands](https://nwcommands.org) family of Stata packages for network analysis.
 
@@ -23,7 +23,7 @@ Install the core package first, then nwrem (Stata 17 or later; Stata/BE is enoug
 . net install nwrem, from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/main/) replace
 ```
 
-`nwrem` needs nwcommands (core) version 3.52.0 or later. `nwinstall, modelpkg(nwrem)` installs it from within the core, and `nwinstall, everything` installs the core and all seven model packages. For a given release, point `from()` at its tag, for example `from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/vX.Y.Z/)` (the tags are listed under Releases). `nwrem version` shows the package, core and plugin versions. The package ships compiled plugins for macOS, Linux and Windows, with the C source in `native/`; if a plugin or the Mata library does not load in your Stata, `nwinstall, buildplugin(nwrem)` and `nwinstall, buildmata(nwrem)` rebuild them.
+`nwrem` needs nwcommands (core) version 3.60.0 or later. `nwinstall, modelpkg(nwrem)` installs it from within the core, and `nwinstall, everything` installs the core and all seven model packages. For a given release, point `from()` at its tag, for example `from(https://raw.githubusercontent.com/thomas-u-grund/nwrem/vX.Y.Z/)` (the tags are listed under Releases). `nwrem version` shows the package, core and plugin versions. The package ships compiled plugins for macOS, Linux and Windows, with the C source in `native/`; if a plugin or the Mata library does not load in your Stata, `nwinstall, buildplugin(nwrem)` and `nwinstall, buildmata(nwrem)` rebuild them.
 
 ## Example
 
